@@ -3013,10 +3013,16 @@
   ],
   "controller_verification_20260510": {
     "feature_id": "insights-005",
-    "qa_pass": false,
-    "status": "blocked",
-    "blocker": "Controller rerun of focused Playwright dependency graph E2E cannot launch /usr/bin/google-chrome: Playwright auth.setup.ts exits with SIGTRAP before assertions on this host. DB/API/check evidence remains green, but browser E2E is not controller-accepted.",
-    "updated_at": "2026-05-10T05:02:52Z",
-    "branch": "qa-opengithub-insights-005-mainqa-20260509"
+    "qa_pass": true,
+    "status": "pass",
+    "updated_at": "2026-05-10T06:21:40Z",
+    "branch": "qa-opengithub-insights-005-mainqa-20260509",
+    "notes": "Recovery rerun passed make doctor, make check, DB-backed dependency graph contract against localhost:55433 with TEST_DATABASE_URL exported, and focused Playwright dependency graph E2E using /usr/bin/google-chrome on second warm-cache run after the initial run timed out during API cold compile/startup.",
+    "tests": [
+      "make doctor passed (Podman/Postgres localhost:55433 healthy)",
+      "make check passed",
+      "TEST_DATABASE_URL=postgresql://opengithub:***@localhost:55433/opengithub_test ./hack/cargo_locked.sh test -p opengithub-api --test repository_dependency_graph_contract -- --nocapture passed 3/3 without skips",
+      "PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/google-chrome PLAYWRIGHT_BROWSERS_PATH=$HOME/.cache/ms-playwright npx playwright test tests/e2e/repository-dependency-graph.spec.ts --project=chromium --reporter=list passed 2/2 on warm rerun; first cold run timed out at SBOM POST while API was still compiling, not accepted as pass evidence"
+    ]
   }
 }
