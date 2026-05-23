@@ -6,7 +6,7 @@ WORKDIR /app
 COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
 
-RUN cargo build --release --bin api
+RUN cargo build --release --locked --bin api
 
 FROM debian:bookworm-slim AS runtime
 RUN apt-get update \

@@ -13,6 +13,7 @@ target-docs*/
 .current-feature.json
 tsconfig.tsbuildinfo
 *.lock
+!Cargo.lock
 .ralph-setup-done
 node_modules/
 .scratch/

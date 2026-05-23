@@ -6,6 +6,9 @@
 .omx
 .qrspi
 .clawhip
+.mcp.json
+.envrc
+.claude
 .superset
 .ralph-setup-done
 .inspect-complete
