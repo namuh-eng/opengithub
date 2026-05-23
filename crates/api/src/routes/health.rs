@@ -4,7 +4,12 @@ use serde::Serialize;
 use crate::AppState;
 
 #[derive(Debug, Serialize)]
-pub struct HealthResponse {
+pub struct LivenessResponse {
+    pub status: &'static str,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ReadinessResponse {
     pub status: &'static str,
     pub database: ComponentHealth,
 }
@@ -16,18 +21,11 @@ pub struct ComponentHealth {
     pub message: Option<String>,
 }
 
-pub async fn health(State(state): State<AppState>) -> (StatusCode, Json<HealthResponse>) {
-    let database = database_health(&state, "degraded").await;
-    let status = if database.status == "ok" {
-        "ok"
-    } else {
-        "degraded"
-    };
-
-    (StatusCode::OK, Json(HealthResponse { status, database }))
+pub async fn health() -> Json<LivenessResponse> {
+    Json(LivenessResponse { status: "ok" })
 }
 
-pub async fn ready(State(state): State<AppState>) -> (StatusCode, Json<HealthResponse>) {
+pub async fn ready(State(state): State<AppState>) -> (StatusCode, Json<ReadinessResponse>) {
     let database = database_health(&state, "unavailable").await;
     let status = if database.status == "ok" {
         "ok"
@@ -40,7 +38,7 @@ pub async fn ready(State(state): State<AppState>) -> (StatusCode, Json<HealthRes
         StatusCode::SERVICE_UNAVAILABLE
     };
 
-    (status_code, Json(HealthResponse { status, database }))
+    (status_code, Json(ReadinessResponse { status, database }))
 }
 
 async fn database_health(state: &AppState, unhealthy_status: &'static str) -> ComponentHealth {

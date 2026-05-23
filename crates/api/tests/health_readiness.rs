@@ -57,13 +57,13 @@ async fn get_json(app: axum::Router, uri: &str) -> (StatusCode, Value) {
 }
 
 #[tokio::test]
-async fn health_stays_liveness_ok_when_database_is_unavailable() {
+async fn health_stays_lightweight_liveness_ok_without_database() {
     let app = opengithub_api::build_app_with_config(None, app_config());
     let (status, body) = get_json(app, "/health").await;
 
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(body["status"], "degraded");
-    assert_eq!(body["database"]["status"], "degraded");
+    assert_eq!(body["status"], "ok");
+    assert!(body.get("database").is_none());
 }
 
 #[tokio::test]
