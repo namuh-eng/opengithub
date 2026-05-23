@@ -73,15 +73,18 @@ docker build -f Dockerfile.web -t opengithub-web:local .
 Smoke the API image on port `3016`:
 
 ```bash
-docker run --rm -p 3016:3016 --name opengithub-api-smoke opengithub-api:local
+docker run -d --rm -p 3016:3016 --name opengithub-api-smoke opengithub-api:local
 curl -fsS http://localhost:3016/health
+docker stop opengithub-api-smoke
 ```
 
 Smoke the web image on port `3015`:
 
 ```bash
-docker run --rm -p 3015:3015 --name opengithub-web-smoke opengithub-web:local
+docker run -d --rm -p 3015:3015 --name opengithub-web-smoke opengithub-web:local
 curl -fsSI http://localhost:3015/
+curl -fsS http://localhost:3015/healthz
+docker stop opengithub-web-smoke
 ```
 
 Runtime secrets such as `DATABASE_URL`, `SESSION_SECRET`, OAuth credentials, and provider API keys must be injected by the orchestrator at container start time. The Docker build context excludes `.env*` files so local secrets are not baked into either image.
