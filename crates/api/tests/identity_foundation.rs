@@ -1,13 +1,11 @@
 use chrono::{Duration, Utc};
 use opengithub_api::{
     build_app,
-    config::AppConfig,
     domain::identity::{
         get_active_session, get_oauth_account, get_user, revoke_session, upsert_oauth_account,
         upsert_session, upsert_user_by_email, AuthMe, AuthUser,
     },
     routes::health::health,
-    AppState,
 };
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -29,16 +27,10 @@ async fn database_pool() -> Option<PgPool> {
 }
 
 #[tokio::test]
-async fn health_returns_degraded_without_database_but_keeps_http_200() {
-    let (status, body) = health(axum::extract::State(AppState {
-        db: None,
-        config: AppConfig::local_development(),
-    }))
-    .await;
+async fn health_returns_lightweight_ok_without_database() {
+    let body = health().await;
 
-    assert_eq!(status, axum::http::StatusCode::OK);
-    assert_eq!(body.status, "degraded");
-    assert_eq!(body.database.status, "degraded");
+    assert_eq!(body.status, "ok");
 }
 
 #[tokio::test]

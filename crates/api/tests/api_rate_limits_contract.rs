@@ -81,8 +81,8 @@ async fn api_responses_include_rate_limit_and_version_headers_without_database()
     let (status, response_headers, body) = get_json(app, "/health", headers).await;
 
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(body["status"], "degraded");
-    assert_eq!(body["database"]["status"], "degraded");
+    assert_eq!(body["status"], "ok");
+    assert!(body.get("database").is_none());
     assert_eq!(header_i32(&response_headers, "x-ratelimit-limit"), 60);
     assert_eq!(header_i32(&response_headers, "x-ratelimit-used"), 0);
     assert_eq!(header_i32(&response_headers, "x-ratelimit-remaining"), 60);

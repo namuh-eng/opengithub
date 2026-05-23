@@ -50,6 +50,8 @@ describe("scripts/deploy.sh", () => {
     expect(result.combined).toContain("ecs run-task");
     expect(result.combined).toContain("SQLx migrations succeeded");
     expect(result.combined).toContain("ecs wait services-stable");
+    expect(result.combined).toContain("https://api.staging.example.com/ready");
+    expect(result.combined).toContain("https://staging.example.com/healthz");
     expect(result.combined).toContain("api image digest: dry-run-abc123def456");
   });
 

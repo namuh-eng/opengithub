@@ -16,8 +16,8 @@ output "application_url" {
 output "ecr_repositories" {
   description = "ECR repository URLs for image publishing. Use digest-pinned images in tfvars."
   value = {
-    api    = aws_ecr_repository.api.repository_url
-    web    = aws_ecr_repository.web.repository_url
+    api       = aws_ecr_repository.api.repository_url
+    web       = aws_ecr_repository.web.repository_url
     worker    = aws_ecr_repository.worker.repository_url
     migration = aws_ecr_repository.migration.repository_url
   }
