@@ -30,7 +30,13 @@ function requireUrl(name, errors) {
 
 if (isDeployedRuntime()) {
   const errors = [];
-  for (const name of ["APP_URL", "PUBLIC_APP_URL", "API_URL"]) {
+  for (const name of [
+    "APP_URL",
+    "PUBLIC_APP_URL",
+    "NEXT_PUBLIC_APP_URL",
+    "API_URL",
+    "NEXT_PUBLIC_API_URL",
+  ]) {
     requireUrl(name, errors);
   }
   for (const name of [

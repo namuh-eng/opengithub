@@ -35,9 +35,10 @@ pub enum ConfigError {
 
 impl AppConfig {
     pub fn from_env() -> Result<Self, ConfigError> {
+        let public_app_url = env_url("PUBLIC_APP_URL")?;
         let app_url = match env_url("APP_URL")? {
             Some(url) => url,
-            None => env_url("PUBLIC_APP_URL")?.unwrap_or_else(|| {
+            None => public_app_url.unwrap_or_else(|| {
                 Url::parse("http://localhost:3015").expect("valid default app URL")
             }),
         };
@@ -98,11 +99,12 @@ impl AppConfig {
         if !self.session_cookie_secure {
             errors.push("SESSION_COOKIE_SECURE must be true in staging/production".to_owned());
         }
-        if !uses_https(&self.app_url) {
-            errors.push("APP_URL/PUBLIC_APP_URL must use https in staging/production".to_owned());
-        }
-        if !uses_https(&self.api_url) {
-            errors.push("API_URL must use https in staging/production".to_owned());
+        for name in ["APP_URL", "PUBLIC_APP_URL", "API_URL"] {
+            if let Some(url) = env_url(name)? {
+                if !uses_https(&url) {
+                    errors.push(format!("{name} must use https in staging/production"));
+                }
+            }
         }
         match std::env::var("EMAIL_DELIVERY_PROVIDER")
             .ok()
@@ -285,6 +287,29 @@ mod tests {
             assert!(error.contains("AWS_REGION is required"));
             assert!(error.contains("SESSION_COOKIE_SECURE must be true"));
             assert!(error.contains("OPENGITHUB_S3_BUCKET"));
+        });
+    }
+
+    #[test]
+    fn production_validates_public_app_url_even_when_app_url_is_set() {
+        with_clean_env(|| {
+            env::set_var("APP_ENV", "production");
+            env::set_var("APP_URL", "https://app.example.com");
+            env::set_var("PUBLIC_APP_URL", "http://app.example.com");
+            env::set_var("API_URL", "https://api.example.com");
+            env::set_var("SESSION_COOKIE_SECURE", "true");
+            env::set_var("SESSION_SECRET", "secret");
+            env::set_var("AUTH_GOOGLE_ID", "google-id");
+            env::set_var("AUTH_GOOGLE_SECRET", "google-secret");
+            env::set_var("DATABASE_URL", "postgresql://example");
+            env::set_var("EMAIL_DELIVERY_PROVIDER", "ses");
+            env::set_var("EMAIL_FROM_ADDRESS", "OpenGitHub <noreply@example.com>");
+            env::set_var("AWS_REGION", "us-east-1");
+            env::set_var("OPENGITHUB_S3_BUCKET", "opengithub-storage");
+
+            let error = AppConfig::from_env().unwrap_err().to_string();
+
+            assert!(error.contains("PUBLIC_APP_URL must use https"));
         });
     }
 

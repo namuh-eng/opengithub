@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev -p 3015",
     "build": "next build",
-    "start": "node scripts/validate-production-env.mjs && next start -p ${PORT:-3015}",
+    "start": "node scripts/validate-production-env.mjs && HOSTNAME=${HOSTNAME:-0.0.0.0} PORT=${PORT:-3015} node .next/standalone/server.js",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "lint": "biome check .",
