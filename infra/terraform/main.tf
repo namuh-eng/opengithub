@@ -6,6 +6,31 @@ locals {
   migration_image     = var.migration_image != "" ? var.migration_image : local.api_image
   worker_enabled      = var.worker_image != "" && var.worker_desired_count > 0
   ses_from_address    = var.ses_from_address != "" ? var.ses_from_address : "noreply@${local.ses_identity_domain}"
+  app_url             = "https://${var.domain_name}"
+  api_url             = "https://${var.domain_name}"
+  api_port            = 3016
+  web_port            = 3015
+  runtime_environment = var.environment == "production" ? "production" : "staging"
+  common_runtime_env = [
+    { name = "APP_ENV", value = local.runtime_environment },
+    { name = "ENVIRONMENT", value = var.environment },
+    { name = "APP_URL", value = local.app_url },
+    { name = "PUBLIC_APP_URL", value = local.app_url },
+    { name = "API_URL", value = local.api_url },
+    { name = "SESSION_COOKIE_SECURE", value = "true" },
+  ]
+  storage_env = [
+    { name = "OPENGITHUB_BLOB_STORAGE", value = "s3" },
+    { name = "OPENGITHUB_S3_BUCKET", value = aws_s3_bucket.storage.bucket },
+    { name = "S3_BUCKET", value = aws_s3_bucket.storage.bucket },
+  ]
+  email_env = [
+    { name = "SES_DOMAIN", value = local.ses_identity_domain },
+    { name = "EMAIL_DELIVERY_PROVIDER", value = "ses" },
+    { name = "EMAIL_FROM_ADDRESS", value = local.ses_from_address },
+    { name = "SES_CONFIGURATION_SET", value = var.ses_configuration_set },
+    { name = "AWS_REGION", value = var.aws_region },
+  ]
   tags = {
     Project     = var.project
     Environment = var.environment
@@ -127,14 +152,14 @@ resource "aws_security_group" "ecs" {
   description = "ECS tasks; only ALB may call app ports"
   vpc_id      = aws_vpc.main.id
   ingress {
-    from_port       = 3000
-    to_port         = 3000
+    from_port       = local.web_port
+    to_port         = local.web_port
     protocol        = "tcp"
     security_groups = [aws_security_group.alb.id]
   }
   ingress {
-    from_port       = 8080
-    to_port         = 8080
+    from_port       = local.api_port
+    to_port         = local.api_port
     protocol        = "tcp"
     security_groups = [aws_security_group.alb.id]
   }
@@ -252,11 +277,11 @@ resource "aws_db_instance" "postgres" {
 
 resource "aws_secretsmanager_secret_version" "database_url" {
   secret_id     = aws_secretsmanager_secret.database_url.id
-  secret_string = "postgresql://${aws_db_instance.postgres.username}:${random_password.db.result}@${aws_db_instance.postgres.address}:5432/${aws_db_instance.postgres.db_name}"
+  secret_string = "postgresql://${aws_db_instance.postgres.username}:${urlencode(random_password.db.result)}@${aws_db_instance.postgres.address}:5432/${aws_db_instance.postgres.db_name}?sslmode=require"
 }
 
 resource "aws_secretsmanager_secret" "app" {
-  for_each = toset(["SESSION_SECRET", "AUTH_GOOGLE_ID", "AUTH_GOOGLE_SECRET", "OPENAI_API_KEY"])
+  for_each = toset(["SESSION_SECRET", "AUTH_GOOGLE_ID", "AUTH_GOOGLE_SECRET", "OPENAI_API_KEY", "ACTIONS_SECRETS_KEY"])
   name     = "/${local.name}/${each.key}"
 }
 
@@ -360,24 +385,24 @@ resource "aws_lb" "main" {
 
 resource "aws_lb_target_group" "api" {
   name        = "${local.name}-api"
-  port        = 8080
+  port        = local.api_port
   protocol    = "HTTP"
   vpc_id      = aws_vpc.main.id
   target_type = "ip"
   health_check {
-    path    = "/health"
+    path    = "/ready"
     matcher = "200-399"
   }
 }
 
 resource "aws_lb_target_group" "web" {
   name        = "${local.name}-web"
-  port        = 3000
+  port        = local.web_port
   protocol    = "HTTP"
   vpc_id      = aws_vpc.main.id
   target_type = "ip"
   health_check {
-    path    = "/"
+    path    = "/healthz"
     matcher = "200-399"
   }
 }
@@ -463,7 +488,7 @@ resource "aws_lb_listener_rule" "api" {
   }
   condition {
     path_pattern {
-      values = ["/api/*", "/git/*", "/health"]
+      values = ["/api/*", "/git/*", "/health", "/ready"]
     }
   }
 }
@@ -508,7 +533,20 @@ resource "aws_ecs_task_definition" "api" {
   memory                   = var.task_memory
   execution_role_arn       = aws_iam_role.execution.arn
   task_role_arn            = aws_iam_role.api_task.arn
-  container_definitions    = jsonencode([{ name = "api", image = local.api_image, essential = true, portMappings = [{ containerPort = 8080, protocol = "tcp" }], secrets = concat([{ name = "DATABASE_URL", valueFrom = aws_secretsmanager_secret.database_url.arn }], [for k, s in aws_secretsmanager_secret.app : { name = k, valueFrom = s.arn }]), environment = [{ name = "AWS_REGION", value = var.aws_region }, { name = "OPENGITHUB_BLOB_STORAGE", value = "s3" }, { name = "OPENGITHUB_S3_BUCKET", value = aws_s3_bucket.storage.bucket }, { name = "OPENGITHUB_S3_PREFIX", value = "api" }, { name = "S3_BUCKET", value = aws_s3_bucket.storage.bucket }, { name = "SES_DOMAIN", value = local.ses_identity_domain }, { name = "EMAIL_DELIVERY_PROVIDER", value = "ses" }, { name = "EMAIL_FROM_ADDRESS", value = local.ses_from_address }, { name = "SES_CONFIGURATION_SET", value = var.ses_configuration_set }], logConfiguration = { logDriver = "awslogs", options = { awslogs-group = aws_cloudwatch_log_group.app["api"].name, awslogs-region = var.aws_region, awslogs-stream-prefix = "ecs" } } }])
+  container_definitions = jsonencode([{
+    name         = "api"
+    image        = local.api_image
+    essential    = true
+    portMappings = [{ containerPort = local.api_port, protocol = "tcp" }]
+    secrets      = concat([{ name = "DATABASE_URL", valueFrom = aws_secretsmanager_secret.database_url.arn }], [for k, s in aws_secretsmanager_secret.app : { name = k, valueFrom = s.arn }])
+    environment = concat(
+      local.common_runtime_env,
+      local.storage_env,
+      local.email_env,
+      [{ name = "PORT", value = tostring(local.api_port) }, { name = "DB_SSL", value = "true" }, { name = "OPENGITHUB_S3_PREFIX", value = "api" }]
+    )
+    logConfiguration = { logDriver = "awslogs", options = { awslogs-group = aws_cloudwatch_log_group.app["api"].name, awslogs-region = var.aws_region, awslogs-stream-prefix = "ecs" } }
+  }])
 }
 
 resource "aws_ecs_task_definition" "web" {
@@ -519,7 +557,18 @@ resource "aws_ecs_task_definition" "web" {
   memory                   = var.task_memory
   execution_role_arn       = aws_iam_role.execution.arn
   task_role_arn            = aws_iam_role.web_task.arn
-  container_definitions    = jsonencode([{ name = "web", image = local.web_image, essential = true, portMappings = [{ containerPort = 3000, protocol = "tcp" }], environment = [{ name = "NEXT_PUBLIC_API_URL", value = "https://${var.domain_name}" }], logConfiguration = { logDriver = "awslogs", options = { awslogs-group = aws_cloudwatch_log_group.app["web"].name, awslogs-region = var.aws_region, awslogs-stream-prefix = "ecs" } } }])
+  container_definitions = jsonencode([{
+    name         = "web"
+    image        = local.web_image
+    essential    = true
+    portMappings = [{ containerPort = local.web_port, protocol = "tcp" }]
+    secrets      = [for k, s in aws_secretsmanager_secret.app : { name = k, valueFrom = s.arn }]
+    environment = concat(
+      local.common_runtime_env,
+      [{ name = "PORT", value = tostring(local.web_port) }, { name = "NEXT_PUBLIC_APP_URL", value = local.app_url }, { name = "NEXT_PUBLIC_API_URL", value = local.api_url }]
+    )
+    logConfiguration = { logDriver = "awslogs", options = { awslogs-group = aws_cloudwatch_log_group.app["web"].name, awslogs-region = var.aws_region, awslogs-stream-prefix = "ecs" } }
+  }])
 }
 
 resource "aws_ecs_task_definition" "worker" {
@@ -531,7 +580,19 @@ resource "aws_ecs_task_definition" "worker" {
   memory                   = var.worker_memory
   execution_role_arn       = aws_iam_role.execution.arn
   task_role_arn            = aws_iam_role.worker_task.arn
-  container_definitions    = jsonencode([{ name = "worker", image = var.worker_image, essential = true, secrets = [{ name = "DATABASE_URL", valueFrom = aws_secretsmanager_secret.database_url.arn }], environment = [{ name = "AWS_REGION", value = var.aws_region }, { name = "OPENGITHUB_BLOB_STORAGE", value = "s3" }, { name = "OPENGITHUB_S3_BUCKET", value = aws_s3_bucket.storage.bucket }, { name = "OPENGITHUB_S3_PREFIX", value = "worker" }, { name = "S3_BUCKET", value = aws_s3_bucket.storage.bucket }, { name = "SES_DOMAIN", value = local.ses_identity_domain }, { name = "EMAIL_DELIVERY_PROVIDER", value = "ses" }, { name = "EMAIL_FROM_ADDRESS", value = local.ses_from_address }, { name = "SES_CONFIGURATION_SET", value = var.ses_configuration_set }], logConfiguration = { logDriver = "awslogs", options = { awslogs-group = aws_cloudwatch_log_group.app["worker"].name, awslogs-region = var.aws_region, awslogs-stream-prefix = "ecs" } } }])
+  container_definitions = jsonencode([{
+    name      = "worker"
+    image     = var.worker_image
+    essential = true
+    secrets   = concat([{ name = "DATABASE_URL", valueFrom = aws_secretsmanager_secret.database_url.arn }], [for k, s in aws_secretsmanager_secret.app : { name = k, valueFrom = s.arn }])
+    environment = concat(
+      local.common_runtime_env,
+      local.storage_env,
+      local.email_env,
+      [{ name = "DB_SSL", value = "true" }, { name = "OPENGITHUB_S3_PREFIX", value = "worker" }]
+    )
+    logConfiguration = { logDriver = "awslogs", options = { awslogs-group = aws_cloudwatch_log_group.app["worker"].name, awslogs-region = var.aws_region, awslogs-stream-prefix = "ecs" } }
+  }])
 }
 
 resource "aws_ecs_service" "api" {
@@ -548,7 +609,7 @@ resource "aws_ecs_service" "api" {
   load_balancer {
     target_group_arn = aws_lb_target_group.api.arn
     container_name   = "api"
-    container_port   = 8080
+    container_port   = local.api_port
   }
 }
 
@@ -566,7 +627,7 @@ resource "aws_ecs_service" "web" {
   load_balancer {
     target_group_arn = aws_lb_target_group.web.arn
     container_name   = "web"
-    container_port   = 3000
+    container_port   = local.web_port
   }
 }
 

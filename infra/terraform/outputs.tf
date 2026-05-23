@@ -28,7 +28,7 @@ output "secret_names" {
   value = concat(
     [aws_secretsmanager_secret.database_url.name],
     [for s in aws_secretsmanager_secret.app : s.name],
-    [aws_ssm_parameter.storage_bucket.name, aws_ssm_parameter.ses_domain.name, aws_ssm_parameter.ses_from_address.name]
+    concat([aws_ssm_parameter.storage_bucket.name, aws_ssm_parameter.ses_domain.name, aws_ssm_parameter.ses_from_address.name], [for p in aws_ssm_parameter.ses_configuration_set : p.name])
   )
 }
 
