@@ -23,9 +23,10 @@ RUN groupadd --system --gid 1001 nodejs \
     && useradd --system --uid 1001 --gid nodejs --home-dir /app/web --shell /usr/sbin/nologin nextjs
 
 COPY --from=builder --chown=nextjs:nodejs /app/web/public ./public
+COPY --from=builder --chown=nextjs:nodejs /app/web/scripts ./scripts
 COPY --from=builder --chown=nextjs:nodejs /app/web/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/web/.next/static ./.next/static
 
 USER nextjs
 EXPOSE 3015
-CMD ["node", "server.js"]
+CMD ["sh", "-c", "node scripts/validate-production-env.mjs && node server.js"]

@@ -10,6 +10,7 @@ async fn main() -> anyhow::Result<()> {
         )
         .init();
 
+    let _runtime_config = opengithub_api::config::AppConfig::from_env()?;
     let config = opengithub_api::jobs::worker::WorkerConfig::from_env();
     let pool = opengithub_api::db::pool_from_env()
         .await?

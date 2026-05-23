@@ -52,11 +52,11 @@ Required in staging/production:
 | `AUTH_GOOGLE_ID` | Secrets Manager/SSM | Kept aligned with API task. |
 | `AUTH_GOOGLE_SECRET` | Secrets Manager/SSM | Kept aligned with API task. |
 
-The web build is configured with `output: "standalone"` for production images. `npm start` runs `web/scripts/validate-production-env.mjs` before `next start` so staging/production tasks fail fast instead of serving with local defaults.
+The web build is configured with `output: "standalone"` for production images. `npm start` and the web container `CMD` run `web/scripts/validate-production-env.mjs` before starting the standalone `server.js`, so staging/production tasks fail fast instead of serving with local defaults.
 
 ## Worker ECS task
 
-Workers should receive the same server-side runtime contract as the API task, excluding listener-only values if a worker binary does not bind HTTP:
+Workers receive the same server-side runtime contract as the API task, excluding listener-only values if a worker binary does not bind HTTP. The worker validates this contract at boot before opening the database pool:
 
 - `APP_ENV`
 - `DATABASE_URL`
