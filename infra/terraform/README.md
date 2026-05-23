@@ -5,7 +5,7 @@ This directory provisions the AWS-only production shape required by issue #2. It
 ## What it creates
 
 - VPC with public ALB subnets and private ECS/RDS subnets.
-- Public ALB with HTTP-to-HTTPS redirect, HTTPS listener, and `/api/*`, `/git/*`, `/health` routing to the API target group.
+- Public ALB with HTTP-to-HTTPS redirect, HTTPS listener, and `/api/*`, `/git/*`, `/health`, `/ready` routing to the API target group.
 - ECS Fargate cluster, services, task definitions for `api`, `web`, optional `worker`, and a one-off SQLx migration task.
 - ECR repositories for API, web, worker, and SQLx migration images with immutable tags and scan-on-push.
 - Private RDS Postgres 16 with encryption, backups, deletion protection, generated credentials stored in Secrets Manager with `sslmode=require`, and an ingress rule that only allows the ECS task security group.
@@ -29,7 +29,7 @@ terraform apply -var-file=staging.tfvars
 
 If `route53_zone_id` is not supplied, Terraform still creates ACM and SES identities but you must add the printed DNS validation records manually before HTTPS/SES become active.
 
-The first apply uses public nginx images when `api_image`/`web_image` are empty. This lets networking, RDS, S3, DNS, and certificates be created before the OpenGitHub images are published. Before sending real traffic, replace those placeholders with digest-pinned OpenGitHub images; the ECS task definitions use the production ports from `Dockerfile.api` (`3016`) and `Dockerfile.web` (`3015`).
+The first apply uses public nginx images when `api_image`/`web_image` are empty. This lets networking, RDS, S3, DNS, and certificates be created before the OpenGitHub images are published. Before sending real traffic, replace those placeholders with digest-pinned OpenGitHub images; the ECS task definitions use the production ports from `Dockerfile.api` (`3016`) and `Dockerfile.web` (`3015`), with ALB health checks on API `/ready` and web `/healthz`.
 
 ## Updating ECS by image digest
 

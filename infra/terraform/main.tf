@@ -402,7 +402,7 @@ resource "aws_lb_target_group" "web" {
   vpc_id      = aws_vpc.main.id
   target_type = "ip"
   health_check {
-    path    = "/"
+    path    = "/healthz"
     matcher = "200-399"
   }
 }
@@ -488,7 +488,7 @@ resource "aws_lb_listener_rule" "api" {
   }
   condition {
     path_pattern {
-      values = ["/api/*", "/git/*", "/health"]
+      values = ["/api/*", "/git/*", "/health", "/ready"]
     }
   }
 }
