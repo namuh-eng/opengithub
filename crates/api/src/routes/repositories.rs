@@ -1,7 +1,7 @@
 use axum::{
     body::Bytes,
-    extract::{Path, Query, State},
-    http::{header, HeaderMap, HeaderValue, StatusCode},
+    extract::{MatchedPath, Path, Query, State},
+    http::{header, HeaderMap, HeaderValue, StatusCode, Uri},
     response::{IntoResponse, Response},
     routing::{delete, get, patch, post, put},
     Json, Router,
@@ -4435,9 +4435,12 @@ async fn file_finder(
     headers: HeaderMap,
     Path((owner, repo)): Path<(String, String)>,
     Query(query): Query<FileFinderQuery>,
+    uri: Uri,
+    matched_path: MatchedPath,
 ) -> Result<Json<serde_json::Value>, (StatusCode, Json<ErrorEnvelope>)> {
     let actor = AuthenticatedUser::from_headers(&state, &headers).await?;
     let pool = state.db.as_ref().ok_or_else(database_unavailable)?;
+    let is_path_list_contract = uri.path().ends_with("/find") || matched_path.as_str().contains("/:owner/:repo/find");
     let envelope = repository_file_finder_for_actor_by_owner_name(
         pool,
         actor.0.id,
@@ -4445,9 +4448,13 @@ async fn file_finder(
         &repo,
         RepositoryFileFinderQuery {
             ref_name: query.ref_name.as_deref(),
-            query: query.q.as_deref(),
+            // The /find contract returns the cached full path list; filtering is intentionally client-side.
+            query: if is_path_list_contract { None } else { query.q.as_deref() },
             page: query.page.unwrap_or(1).max(1),
-            page_size: query.page_size.unwrap_or(20).clamp(1, 100),
+            page_size: query
+                .page_size
+                .unwrap_or(if is_path_list_contract { 10_000 } else { 20 })
+                .clamp(1, if is_path_list_contract { 10_000 } else { 100 }),
         },
     )
     .await

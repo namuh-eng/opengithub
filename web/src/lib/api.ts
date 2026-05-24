@@ -19059,7 +19059,7 @@ export async function getRepositoryFileFinderFromCookie(
   repo: string,
   refName: string,
   query: string,
-  options: { page?: number; pageSize?: number } = {},
+  options: { page?: number; pageSize?: number; pathList?: boolean } = {},
 ): Promise<RepositoryFileFinderResult | null> {
   const params = new URLSearchParams({ ref: refName });
   if (query.trim()) {
@@ -19074,7 +19074,7 @@ export async function getRepositoryFileFinderFromCookie(
   let response: Response;
   try {
     response = await fetch(
-      `${apiBaseUrl()}/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/file-finder?${params.toString()}`,
+      `${apiBaseUrl()}/api/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${options.pathList ? "find" : "file-finder"}?${params.toString()}`,
       {
         headers: cookie ? { cookie } : undefined,
         cache: "no-store",

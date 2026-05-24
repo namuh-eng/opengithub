@@ -6898,5 +6898,49 @@
       "ralph/screenshots/build/settings-005-final-secrets-mobile.jpg",
       "ralph/screenshots/build/settings-005-final-secrets-forbidden.jpg"
     ]
+  },
+  {
+    "feature_id": "search-007",
+    "attempt": 1,
+    "status": "blocked",
+    "sub_phases": {
+      "functional": {
+        "status": "pass",
+        "notes": "Focused Playwright passed via system Chromium: repository-file-finder.spec.ts covered t shortcut, /find/main page, focused labeled combobox, empty cached list display, local fuzzy filtering, ArrowUp/ArrowDown, Enter-to-open README.md, no-match empty state, and no dead href controls."
+      },
+      "api_contract": {
+        "status": "pass",
+        "notes": "DB-backed Rust contract test repository_tree_navigation passed for GET /api/repos/:owner/:repo/find?ref=... returning the full 107-path list despite q=guide, pageSize 10000, repository_ref_files refresh, legacy /file-finder server filtering preserved, and unauthenticated 401 JSON shape."
+      },
+      "security": {
+        "status": "pass",
+        "notes": "Focused API test verified private path-list endpoint requires auth and unauthenticated response contains no repository path data or stack trace."
+      },
+      "accessibility": {
+        "status": "pass",
+        "notes": "Focused browser test verified keyboard-only t shortcut, focus lands on named combobox, listbox/option semantics are usable, Arrow navigation and Enter activation work."
+      },
+      "regression": {
+        "status": "blocked",
+        "notes": "Required full make test is red in unrelated pre-existing web unit tests: repository-code-overview.test.tsx large-directory paging and repository-dependency-graph-page.test.tsx dependency page timed out at 5000ms. make test-e2e without executable override is blocked because Playwright does not support installing Chromium on ubuntu26.04-x64; focused E2E passed with PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/snap/bin/chromium."
+      }
+    },
+    "tested_steps": [
+      "make doctor: local verification stack healthy.",
+      "Inspected existing /find page, /file-finder route, Rust /find alias, migration, and prior artifacts.",
+      "Fixed Rust /api/repos/:owner/:repo/find contract to ignore q and default/allow pageSize 10000 for full path-list delivery while preserving legacy /file-finder filtering.",
+      "Fixed Next /<owner>/<repo>/find/<ref> loader to call the /find path-list contract with pageSize 10000 for client-side fuzzy scoring.",
+      "Added DB-backed contract assertions to repository_tree_navigation.rs for full path list, cache refresh, auth 401 shape, and no path/stack leak.",
+      "Added focused Playwright coverage in repository-file-finder.spec.ts for t shortcut, modal page, empty list, fuzzy filtering, keyboard nav, Enter open, no-match state, a11y basics, and dead-link check.",
+      "Passed: make check.",
+      "Passed: TEST_DATABASE_URL from .env.test ./hack/cargo_locked.sh test -p opengithub-api --test repository_tree_navigation -- --nocapture.",
+      "Passed: PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/snap/bin/chromium npx playwright test tests/e2e/repository-file-finder.spec.ts --project=chromium.",
+      "Blocked: make test full suite red in two unrelated web unit-test timeouts; make test-e2e default red before tests because Playwright browser binary missing and npx playwright install chromium reports unsupported ubuntu26.04-x64."
+    ],
+    "bugs_found": [
+      "/find alias was still effectively constrained to 100 items by domain clamp, so the dedicated page could not honestly claim full path-list client-side fuzzy scoring for repositories over 100 files."
+    ],
+    "fix_description": "Route /find now uses path-list semantics (no q filtering, default pageSize 10000), domain allows 10000 when query is None, and the dedicated page fetches /find with pathList=true. Legacy /file-finder filtering remains for toolbar clients.",
+    "blocker": "Required full regression gates are not green: make test fails in unrelated web unit-test timeouts; default make test-e2e is blocked by missing/unsupported Playwright bundled Chromium on ubuntu26.04-x64. Focused API and focused E2E evidence for search-007 pass."
   }
 ]
