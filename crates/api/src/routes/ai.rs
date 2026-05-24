@@ -45,12 +45,12 @@ async fn repo_summary(
     Query(query): Query<AiQuery>,
 ) -> Result<Json<serde_json::Value>, (StatusCode, Json<ErrorEnvelope>)> {
     let pool = state.db.as_ref().ok_or_else(database_unavailable)?;
-    let actor = AuthenticatedUser::optional_from_headers(&state, &headers).await?;
+    let actor = AuthenticatedUser::from_headers(&state, &headers).await?.0;
     let summary = repository_ai_summary(
         pool,
         &owner,
         &repo,
-        actor.as_ref().map(|user| user.id),
+        Some(actor.id),
         query.regenerate.unwrap_or(false),
     )
     .await
@@ -64,16 +64,10 @@ async fn regenerate_repo_summary(
     Path((owner, repo)): Path<(String, String)>,
 ) -> Result<Json<serde_json::Value>, (StatusCode, Json<ErrorEnvelope>)> {
     let pool = state.db.as_ref().ok_or_else(database_unavailable)?;
-    let actor = AuthenticatedUser::optional_from_headers(&state, &headers).await?;
-    let summary = repository_ai_summary(
-        pool,
-        &owner,
-        &repo,
-        actor.as_ref().map(|user| user.id),
-        true,
-    )
-    .await
-    .map_err(map_ai_error)?;
+    let actor = AuthenticatedUser::from_headers(&state, &headers).await?.0;
+    let summary = repository_ai_summary(pool, &owner, &repo, Some(actor.id), true)
+        .await
+        .map_err(map_ai_error)?;
     Ok(Json(json!(summary)))
 }
 
@@ -84,13 +78,13 @@ async fn pr_summary(
     Query(query): Query<AiQuery>,
 ) -> Result<Json<serde_json::Value>, (StatusCode, Json<ErrorEnvelope>)> {
     let pool = state.db.as_ref().ok_or_else(database_unavailable)?;
-    let actor = AuthenticatedUser::optional_from_headers(&state, &headers).await?;
+    let actor = AuthenticatedUser::from_headers(&state, &headers).await?.0;
     let summary = pull_request_ai_summary(
         pool,
         &owner,
         &repo,
         number,
-        actor.as_ref().map(|user| user.id),
+        Some(actor.id),
         query.regenerate.unwrap_or(false),
     )
     .await
@@ -104,17 +98,10 @@ async fn regenerate_pr_summary(
     Path((owner, repo, number)): Path<(String, String, i64)>,
 ) -> Result<Json<serde_json::Value>, (StatusCode, Json<ErrorEnvelope>)> {
     let pool = state.db.as_ref().ok_or_else(database_unavailable)?;
-    let actor = AuthenticatedUser::optional_from_headers(&state, &headers).await?;
-    let summary = pull_request_ai_summary(
-        pool,
-        &owner,
-        &repo,
-        number,
-        actor.as_ref().map(|user| user.id),
-        true,
-    )
-    .await
-    .map_err(map_ai_error)?;
+    let actor = AuthenticatedUser::from_headers(&state, &headers).await?.0;
+    let summary = pull_request_ai_summary(pool, &owner, &repo, number, Some(actor.id), true)
+        .await
+        .map_err(map_ai_error)?;
     Ok(Json(json!(summary)))
 }
 
@@ -126,12 +113,12 @@ async fn changelog(
     RestJson(request): RestJson<AiChangelogRequest>,
 ) -> Result<Json<serde_json::Value>, (StatusCode, Json<ErrorEnvelope>)> {
     let pool = state.db.as_ref().ok_or_else(database_unavailable)?;
-    let actor = AuthenticatedUser::optional_from_headers(&state, &headers).await?;
+    let actor = AuthenticatedUser::from_headers(&state, &headers).await?.0;
     let changelog = ai_changelog(
         pool,
         &owner,
         &repo,
-        actor.as_ref().map(|user| user.id),
+        Some(actor.id),
         request,
         query.regenerate.unwrap_or(false),
     )
