@@ -10786,3 +10786,9 @@ Blockers: full make test Cargo passed but broad web Vitest still has unrelated u
 Status: QA PASS. Fresh controller recovery accepted for Network/Forks and ready for main merge.
 Evidence: make doctor healthy; make check passed; DB-backed package_detail_contract 4/4, projects_list_contract 1/1, and repository_network_contract 1/1 passed against localhost:55433; focused Network/Forks/API docs Vitest passed 9/9; focused system-Chrome repository-network Playwright passed setup + flow 2/2 in 21.0s.
 Fixes accepted: package settings camelCase serde IDs, project copy FOR UPDATE OF projects + workflow_key clone + org membership/base-role guard, corrected projects default-open expectation, repository_network_contract rate-limit identity isolation, and repository-network E2E now uses shared auth plus container-backed psql fallback instead of host psql.
+
+2026-05-24 - gist-001 QA/fix lane
+- QA remains blocked (qa_pass=false). Fixed gist update revision query, list pagination placeholders, and secret gist URL-accessible read semantics.
+- Added DB-backed api_gists_contract covering create/list/view/edit/revisions/embed, secret unlisted/direct URL behavior, cross-user edit denial, JSON error shapes, and escaped embeds; focused run passed with TEST_DATABASE_URL loaded.
+- make check passed; focused GistEditor Vitest passed. Full make test reached and passed gist contract but stopped on unrelated projects_list_contract URL expectation.
+- Blocker for qa_pass: /gist/<id>.git clone endpoint/materialized gist git storage is not implemented; focused authenticated Playwright/a11y for gist flow still missing.

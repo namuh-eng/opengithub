@@ -181,11 +181,21 @@ pub async fn list_gists(
     }
     let total = count_query.fetch_one(pool).await?.get::<i64, _>("total");
 
+    let limit_param = if actor_user_id.is_some() {
+        if query.username.is_some() {
+            3
+        } else {
+            2
+        }
+    } else if query.username.is_some() {
+        2
+    } else {
+        1
+    };
+    let offset_param = limit_param + 1;
     let list_sql = format!(
-        "SELECT g.id FROM gists g JOIN users u ON u.id = g.owner_id {where_sql} ORDER BY g.updated_at DESC LIMIT $limit OFFSET $offset"
-    )
-    .replace("$limit", &(if actor_user_id.is_some() { if query.username.is_some() { 3 } else { 2 } } else if query.username.is_some() { 2 } else { 1 }).to_string())
-    .replace("$offset", &(if actor_user_id.is_some() { if query.username.is_some() { 4 } else { 3 } } else if query.username.is_some() { 3 } else { 2 }).to_string());
+        "SELECT g.id FROM gists g JOIN users u ON u.id = g.owner_id {where_sql} ORDER BY g.updated_at DESC LIMIT ${limit_param} OFFSET ${offset_param}"
+    );
     let mut list_query = sqlx::query(&list_sql);
     if let Some(actor) = actor_user_id {
         list_query = list_query.bind(actor);
@@ -248,12 +258,14 @@ pub async fn update_gist(
         return Err(GistError::Forbidden);
     }
     let files = validate_files(input.files)?;
-    sqlx::query("UPDATE gists SET description = $1, is_public = $2 WHERE id = $3")
-        .bind(trim_optional(input.description))
-        .bind(input.is_public.unwrap_or(true))
-        .bind(gist_id)
-        .execute(pool)
-        .await?;
+    sqlx::query(
+        "UPDATE gists SET description = $1, is_public = COALESCE($2, is_public) WHERE id = $3",
+    )
+    .bind(trim_optional(input.description))
+    .bind(input.is_public)
+    .bind(gist_id)
+    .execute(pool)
+    .await?;
     replace_files(pool, gist_id, &files).await?;
     let version = sqlx::query("SELECT coalesce(max(version), 0)::bigint + 1 AS version FROM gist_revisions WHERE gist_id = $1")
         .bind(gist_id)
@@ -271,9 +283,7 @@ pub async fn get_gist(
     app_url: &url::Url,
 ) -> Result<GistDetail, GistError> {
     let summary = gist_summary(pool, gist_id, app_url).await?;
-    if !summary.is_public && Some(summary.owner.id) != actor_user_id {
-        return Err(GistError::NotFound);
-    }
+    // Secret gists are intentionally URL-accessible and unlisted, not auth-gated.
     let comments = gist_comments(pool, gist_id, app_url).await?;
     let is_starred = match actor_user_id {
         Some(actor) => sqlx::query("SELECT EXISTS (SELECT 1 FROM gist_stars WHERE gist_id = $1 AND user_id = $2) AS starred")
