@@ -258,6 +258,19 @@ fn map_dashboard_error(error: DashboardError) -> (StatusCode, Json<ErrorEnvelope
                 "settingsHref": settings_href,
             }),
         ),
+        DashboardError::Repositories(RepositoryError::DiffTooLarge {
+            limit_lines,
+            actual_lines,
+        }) => error_response_with_details(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "diff_too_large",
+            "Diff is too large to render.".to_owned(),
+            json!({
+                "reason": "diff_too_large",
+                "limit_lines": limit_lines,
+                "actual_lines": actual_lines,
+            }),
+        ),
         DashboardError::Repositories(RepositoryError::ForkAlreadyExists) => {
             error_response(StatusCode::CONFLICT, "conflict", error.to_string())
         }

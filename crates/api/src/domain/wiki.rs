@@ -2707,19 +2707,32 @@ mod tests {
         let old_markdown = "old\n".repeat(2_001);
         let new_markdown = "new\n".repeat(2_001);
 
-        let error = wiki_markdown_diff("Home.md", &old_markdown, &new_markdown)
-            .expect_err("oversized wiki diff should be rejected before diff allocation");
-
-        match error {
-            RepositoryError::DiffTooLarge {
+        match wiki_markdown_diff("Home.md", &old_markdown, &new_markdown) {
+            Err(RepositoryError::DiffTooLarge {
                 limit_lines,
                 actual_lines,
-            } => {
+            }) => {
                 assert_eq!(limit_lines, 4_000_000);
                 assert_eq!(actual_lines, 2_001 * 2_001);
             }
-            other => panic!("expected DiffTooLarge, got {other:?}"),
+            Err(other) => panic!("expected DiffTooLarge, got {other:?}"),
+            Ok(_) => panic!("oversized wiki diff should be rejected before diff allocation"),
         }
+    }
+
+    #[test]
+    fn wiki_markdown_diff_allows_product_of_lines_at_limit() {
+        let old_markdown = "same\n".repeat(2_000);
+        let new_markdown = "same\n".repeat(2_000);
+
+        let diff = wiki_markdown_diff("Home.md", &old_markdown, &new_markdown)
+            .expect("wiki diff at the matrix-cell limit should be allowed");
+
+        assert!(diff.stats.truncated);
+        assert_eq!(diff.stats.additions, 0);
+        assert_eq!(diff.stats.deletions, 0);
+        assert_eq!(diff.stats.total_lines, 0);
+        assert_eq!(diff.file.hunks[0].lines.len(), 500);
     }
 
     #[test]

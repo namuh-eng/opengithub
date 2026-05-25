@@ -515,6 +515,10 @@ async fn repository_wiki_read_contract_returns_pages_markdown_clone_and_states()
         get_json(app.clone(), &large_compare_uri, Some(&owner_cookie)).await;
     assert_eq!(large_compare_status, StatusCode::PAYLOAD_TOO_LARGE);
     assert_eq!(large_compare_body["error"]["code"], "diff_too_large");
+    assert_eq!(
+        large_compare_body["error"]["message"],
+        "Wiki compare diff is too large to render."
+    );
     assert_eq!(large_compare_body["details"]["reason"], "diff_too_large");
     assert_eq!(large_compare_body["details"]["limit_lines"], 4_000_000);
     assert_eq!(large_compare_body["details"]["actual_lines"], 2_001 * 2_001);
