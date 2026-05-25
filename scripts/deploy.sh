@@ -17,6 +17,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 : "${MIGRATION_ASSIGN_PUBLIC_IP:=DISABLED}"
 : "${AWS_REGION:=${AWS_DEFAULT_REGION:-}}"
 : "${GIT_SHA:=$(git -C "$ROOT_DIR" rev-parse --short=12 HEAD 2>/dev/null || echo unknown)}"
+: "${DOCKER_PLATFORM:=linux/amd64}"
 
 log() { printf '[deploy] %s\n' "$*" >&2; }
 fatal() { printf '[deploy] ERROR: %s\n' "$*" >&2; exit 1; }
@@ -107,7 +108,7 @@ build_and_push() {
   local name="$1" dockerfile="$2" repo="$3" uri digest
   uri="$(image_uri "$repo")"
   log "building ${name} image git_sha=${GIT_SHA} image=${uri}"
-  run docker build -f "$ROOT_DIR/$dockerfile" -t "$uri" "$ROOT_DIR"
+  run docker build --platform "$DOCKER_PLATFORM" -f "$ROOT_DIR/$dockerfile" -t "$uri" "$ROOT_DIR"
   run docker push "$uri"
   digest="$(aws_capture ecr describe-images --repository-name "$repo" --image-ids imageTag="$GIT_SHA" --query 'imageDetails[0].imageDigest' --output text)"
   log "${name} image digest: ${digest}"
