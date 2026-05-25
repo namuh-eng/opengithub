@@ -718,6 +718,14 @@ pub enum CollaborationError {
     InvalidIssueAttachment(String),
     #[error("{message}")]
     InvalidIssueField { field_key: String, message: String },
+    #[error("diff is too large to render")]
+    DiffTooLarge {
+        limit_files: Option<i64>,
+        actual_files: Option<i64>,
+        limit_lines: i64,
+        actual_lines: i64,
+        raw_href: Option<String>,
+    },
     #[error(transparent)]
     Sqlx(#[from] sqlx::Error),
 }

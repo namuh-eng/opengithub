@@ -1929,9 +1929,7 @@ fn wiki_markdown_diff(
     const MAX_DIFF_MATRIX_CELLS: usize = 4_000_000;
     let old_line_count = old_markdown.lines().count();
     let new_line_count = new_markdown.lines().count();
-    let diff_matrix_cells = old_line_count
-        .checked_mul(new_line_count)
-        .unwrap_or(usize::MAX);
+    let diff_matrix_cells = old_line_count.saturating_mul(new_line_count);
     if diff_matrix_cells > MAX_DIFF_MATRIX_CELLS {
         return Err(RepositoryError::DiffTooLarge {
             limit_lines: MAX_DIFF_MATRIX_CELLS,
