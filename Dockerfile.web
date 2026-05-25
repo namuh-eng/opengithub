@@ -22,6 +22,10 @@ ENV NODE_ENV=production \
 RUN groupadd --system --gid 1001 nodejs \
     && useradd --system --uid 1001 --gid nodejs --home-dir /app/web --shell /usr/sbin/nologin nextjs
 
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY --from=builder --chown=nextjs:nodejs /app/web/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/web/scripts ./scripts
 COPY --from=builder --chown=nextjs:nodejs /app/web/.next/standalone ./
