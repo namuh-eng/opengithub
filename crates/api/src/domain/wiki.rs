@@ -1828,6 +1828,7 @@ struct WikiComparePageData {
     href: String,
 }
 
+#[derive(Debug)]
 struct WikiMarkdownDiffResult {
     file: WikiDiffFile,
     stats: WikiDiffStats,
