@@ -14,7 +14,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 : "${MIGRATION_COMMAND:=sqlx migrate run --source crates/api/migrations}"
 : "${RUN_DB_MIGRATIONS:=1}"
 : "${MIGRATION_CONTAINER_NAME:=migration}"
-: "${MIGRATION_ASSIGN_PUBLIC_IP:=DISABLED}"
+: "${MIGRATION_ASSIGN_PUBLIC_IP:=}"
 : "${AWS_REGION:=${AWS_DEFAULT_REGION:-}}"
 : "${GIT_SHA:=$(git -C "$ROOT_DIR" rev-parse --short=12 HEAD 2>/dev/null || echo unknown)}"
 : "${DOCKER_PLATFORM:=linux/amd64}"
@@ -39,6 +39,7 @@ Optional:
   CLOUDFRONT_DISTRIBUTION_ID, RUN_DB_MIGRATIONS=0, MIGRATION_CONTAINER_NAME, MIGRATION_ASSIGN_PUBLIC_IP, DRY_RUN=1
   ECS_API_DESIRED_COUNT=1, ECS_WEB_DESIRED_COUNT=1, ECS_WORKER_DESIRED_COUNT
   DOCKER_PLATFORM=linux/amd64, DISABLE_CONTAINER_HEALTHCHECK=1
+  MIGRATION_ASSIGN_PUBLIC_IP defaults to the API service awsvpc setting when unset.
 
 Required env for rollback:
   AWS_REGION ECS_CLUSTER ECS_API_SERVICE ECS_WEB_SERVICE
@@ -99,6 +100,30 @@ wait_for_services() {
     services+=("$ECS_WORKER_SERVICE")
   fi
   aws_cmd ecs wait services-stable --cluster "$ECS_CLUSTER" --services "${services[@]}"
+}
+
+resolve_migration_assign_public_ip() {
+  if [[ -n "$MIGRATION_ASSIGN_PUBLIC_IP" ]]; then
+    case "$MIGRATION_ASSIGN_PUBLIC_IP" in
+      ENABLED|DISABLED) printf '%s' "$MIGRATION_ASSIGN_PUBLIC_IP"; return 0 ;;
+      *) fatal "MIGRATION_ASSIGN_PUBLIC_IP must be ENABLED or DISABLED when set" ;;
+    esac
+  fi
+  if [[ "$DRY_RUN" == "1" ]]; then
+    printf 'DISABLED'
+    return 0
+  fi
+
+  local assign_public_ip
+  assign_public_ip="$(aws --region "$AWS_REGION" ecs describe-services \
+    --cluster "$ECS_CLUSTER" \
+    --services "$ECS_API_SERVICE" \
+    --query 'services[0].networkConfiguration.awsvpcConfiguration.assignPublicIp' \
+    --output text 2>/dev/null || true)"
+  case "$assign_public_ip" in
+    ENABLED|DISABLED) printf '%s' "$assign_public_ip" ;;
+    *) printf 'DISABLED' ;;
+  esac
 }
 
 image_uri() {
@@ -172,8 +197,9 @@ run_migration_task() {
   fi
   require_env MIGRATION_TASK_DEFINITION ECS_SUBNETS ECS_SECURITY_GROUPS
   log "starting SQLx migration task before service rollout: ${MIGRATION_COMMAND}"
-  local network_config task_arn status exit_code reason stopped_reason
-  network_config="awsvpcConfiguration={subnets=[$ECS_SUBNETS],securityGroups=[$ECS_SECURITY_GROUPS],assignPublicIp=$MIGRATION_ASSIGN_PUBLIC_IP}"
+  local network_config task_arn status exit_code reason stopped_reason assign_public_ip
+  assign_public_ip="$(resolve_migration_assign_public_ip)"
+  network_config="awsvpcConfiguration={subnets=[$ECS_SUBNETS],securityGroups=[$ECS_SECURITY_GROUPS],assignPublicIp=$assign_public_ip}"
   if [[ "$DRY_RUN" == "1" ]]; then
     log "+ aws --region $AWS_REGION ecs run-task --cluster $ECS_CLUSTER --task-definition $MIGRATION_TASK_DEFINITION --launch-type FARGATE --network-configuration $network_config"
     log "SQLx migrations succeeded: task=dry-run-${GIT_SHA} status=STOPPED exit=0"

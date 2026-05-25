@@ -41,7 +41,7 @@ describe("scripts/deploy.sh", () => {
     const result = run(["deploy", "staging"]);
     expect(result.status, result.combined).toBe(0);
     expect(result.combined).toContain("git_sha=abc123def456");
-    expect(result.combined).toContain("docker build -f");
+    expect(result.combined).toContain("docker build --platform linux/amd64 -f");
     expect(result.combined).toContain("docker push");
     expect(result.combined).toContain(
       "sqlx migrate run --source crates/api/migrations",
@@ -64,6 +64,15 @@ describe("scripts/deploy.sh", () => {
     });
     expect(result.status, result.combined).toBe(2);
     expect(result.combined).toContain("missing required env: AWS_ACCOUNT_ID");
+  });
+
+  it("honors public IP mode for migration run tasks", () => {
+    const result = run(["deploy", "staging"], {
+      ...baseEnv,
+      MIGRATION_ASSIGN_PUBLIC_IP: "ENABLED",
+    });
+    expect(result.status, result.combined).toBe(0);
+    expect(result.combined).toContain("assignPublicIp=ENABLED");
   });
 
   it("constructs rollback service updates", () => {

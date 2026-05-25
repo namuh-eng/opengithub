@@ -24,7 +24,7 @@ SQLx records applied versions in the database, so re-running the task is safe af
    - `MIGRATION_TASK_DEFINITION`
    - `ECS_SUBNETS` as a comma-separated list
    - `ECS_SECURITY_GROUPS` as a comma-separated list
-4. Run `scripts/deploy.sh` before updating/waiting on ECS services. It starts the migration task, waits for it to stop, and fails the deploy if the migration container exits non-zero.
+4. Run `scripts/deploy.sh` before updating/waiting on ECS services. It starts the migration task, waits for it to stop, and fails the deploy if the migration container exits non-zero. If `MIGRATION_ASSIGN_PUBLIC_IP` is unset, the script infers it from the API ECS service; set it explicitly for unusual network topologies.
 
 Migration logs are emitted to the Terraform output `migration_run_task.log_group` in CloudWatch with stream prefix `ecs/migration`.
 
