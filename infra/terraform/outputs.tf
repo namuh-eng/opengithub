@@ -55,7 +55,7 @@ output "migration_run_task" {
     cluster             = aws_ecs_cluster.main.name
     task_definition     = aws_ecs_task_definition.migration.arn
     container_name      = "migration"
-    subnet_ids          = aws_subnet.private[*].id
+    subnet_ids          = local.private_subnet_ids
     security_group_ids  = [aws_security_group.ecs.id]
     log_group           = aws_cloudwatch_log_group.app["migration"].name
     command             = "sqlx migrate run --source crates/api/migrations"

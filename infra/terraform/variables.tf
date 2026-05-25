@@ -52,6 +52,30 @@ variable "vpc_cidr" {
   default     = "10.42.0.0/16"
 }
 
+variable "existing_vpc_id" {
+  description = "Optional existing VPC ID to deploy into instead of creating a new VPC. Use when the account has reached the regional VPC quota."
+  type        = string
+  default     = ""
+}
+
+variable "existing_public_subnet_ids" {
+  description = "Public subnet IDs for ALB placement when existing_vpc_id is set."
+  type        = list(string)
+  default     = []
+}
+
+variable "existing_private_subnet_ids" {
+  description = "Private subnet IDs for ECS/RDS placement when existing_vpc_id is set. Falls back to existing_public_subnet_ids for small bootstrap deployments."
+  type        = list(string)
+  default     = []
+}
+
+variable "ecs_assign_public_ip" {
+  description = "Assign public IPs to ECS tasks. Required when deploying tasks into public subnets without NAT."
+  type        = bool
+  default     = false
+}
+
 variable "az_count" {
   description = "Number of availability zones/subnet pairs to create."
   type        = number

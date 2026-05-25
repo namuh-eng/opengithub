@@ -36,6 +36,12 @@ locals {
     Environment = var.environment
     ManagedBy   = "terraform"
   }
+  use_existing_vpc  = var.existing_vpc_id != ""
+  vpc_id            = local.use_existing_vpc ? var.existing_vpc_id : aws_vpc.main[0].id
+  public_subnet_ids = local.use_existing_vpc ? var.existing_public_subnet_ids : aws_subnet.public[*].id
+  private_subnet_ids = local.use_existing_vpc ? (
+    length(var.existing_private_subnet_ids) > 0 ? var.existing_private_subnet_ids : var.existing_public_subnet_ids
+  ) : aws_subnet.private[*].id
 }
 
 data "aws_availability_zones" "available" {
@@ -47,6 +53,7 @@ data "aws_caller_identity" "current" {}
 data "aws_region" "current" {}
 
 resource "aws_vpc" "main" {
+  count                = local.use_existing_vpc ? 0 : 1
   cidr_block           = var.vpc_cidr
   enable_dns_hostnames = true
   enable_dns_support   = true
@@ -54,13 +61,14 @@ resource "aws_vpc" "main" {
 }
 
 resource "aws_internet_gateway" "main" {
-  vpc_id = aws_vpc.main.id
+  count  = local.use_existing_vpc ? 0 : 1
+  vpc_id = aws_vpc.main[0].id
   tags   = { Name = local.name }
 }
 
 resource "aws_subnet" "public" {
-  count                   = var.az_count
-  vpc_id                  = aws_vpc.main.id
+  count                   = local.use_existing_vpc ? 0 : var.az_count
+  vpc_id                  = aws_vpc.main[0].id
   cidr_block              = cidrsubnet(var.vpc_cidr, 8, count.index)
   availability_zone       = data.aws_availability_zones.available.names[count.index]
   map_public_ip_on_launch = true
@@ -68,36 +76,37 @@ resource "aws_subnet" "public" {
 }
 
 resource "aws_subnet" "private" {
-  count             = var.az_count
-  vpc_id            = aws_vpc.main.id
+  count             = local.use_existing_vpc ? 0 : var.az_count
+  vpc_id            = aws_vpc.main[0].id
   cidr_block        = cidrsubnet(var.vpc_cidr, 8, count.index + 10)
   availability_zone = data.aws_availability_zones.available.names[count.index]
   tags              = { Name = "${local.name}-private-${count.index + 1}", Tier = "private" }
 }
 
 resource "aws_route_table" "public" {
-  vpc_id = aws_vpc.main.id
+  count  = local.use_existing_vpc ? 0 : 1
+  vpc_id = aws_vpc.main[0].id
   route {
     cidr_block = "0.0.0.0/0"
-    gateway_id = aws_internet_gateway.main.id
+    gateway_id = aws_internet_gateway.main[0].id
   }
   tags = { Name = "${local.name}-public" }
 }
 
 resource "aws_route_table_association" "public" {
-  count          = var.az_count
+  count          = local.use_existing_vpc ? 0 : var.az_count
   subnet_id      = aws_subnet.public[count.index].id
-  route_table_id = aws_route_table.public.id
+  route_table_id = aws_route_table.public[0].id
 }
 
 resource "aws_eip" "nat" {
-  count  = var.enable_nat_gateway ? var.az_count : 0
+  count  = local.use_existing_vpc ? 0 : (var.enable_nat_gateway ? var.az_count : 0)
   domain = "vpc"
   tags   = { Name = "${local.name}-nat-${count.index + 1}" }
 }
 
 resource "aws_nat_gateway" "main" {
-  count         = var.enable_nat_gateway ? var.az_count : 0
+  count         = local.use_existing_vpc ? 0 : (var.enable_nat_gateway ? var.az_count : 0)
   allocation_id = aws_eip.nat[count.index].id
   subnet_id     = aws_subnet.public[count.index].id
   tags          = { Name = "${local.name}-nat-${count.index + 1}" }
@@ -105,8 +114,8 @@ resource "aws_nat_gateway" "main" {
 }
 
 resource "aws_route_table" "private" {
-  count  = var.az_count
-  vpc_id = aws_vpc.main.id
+  count  = local.use_existing_vpc ? 0 : var.az_count
+  vpc_id = aws_vpc.main[0].id
   dynamic "route" {
     for_each = var.enable_nat_gateway ? [1] : []
     content {
@@ -118,7 +127,7 @@ resource "aws_route_table" "private" {
 }
 
 resource "aws_route_table_association" "private" {
-  count          = var.az_count
+  count          = local.use_existing_vpc ? 0 : var.az_count
   subnet_id      = aws_subnet.private[count.index].id
   route_table_id = aws_route_table.private[count.index].id
 }
@@ -126,7 +135,7 @@ resource "aws_route_table_association" "private" {
 resource "aws_security_group" "alb" {
   name        = "${local.name}-alb"
   description = "Public ALB ingress"
-  vpc_id      = aws_vpc.main.id
+  vpc_id      = local.vpc_id
   ingress {
     from_port   = 80
     to_port     = 80
@@ -150,7 +159,7 @@ resource "aws_security_group" "alb" {
 resource "aws_security_group" "ecs" {
   name        = "${local.name}-ecs"
   description = "ECS tasks; only ALB may call app ports"
-  vpc_id      = aws_vpc.main.id
+  vpc_id      = local.vpc_id
   ingress {
     from_port       = local.web_port
     to_port         = local.web_port
@@ -174,7 +183,7 @@ resource "aws_security_group" "ecs" {
 resource "aws_security_group" "rds" {
   name        = "${local.name}-rds"
   description = "Private Postgres; ECS only"
-  vpc_id      = aws_vpc.main.id
+  vpc_id      = local.vpc_id
   ingress {
     from_port       = 5432
     to_port         = 5432
@@ -241,7 +250,7 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "storage" {
 
 resource "aws_db_subnet_group" "main" {
   name       = local.name
-  subnet_ids = aws_subnet.private[*].id
+  subnet_ids = local.private_subnet_ids
 }
 
 resource "random_password" "db" {
@@ -380,14 +389,14 @@ resource "aws_lb" "main" {
   name               = local.name
   load_balancer_type = "application"
   security_groups    = [aws_security_group.alb.id]
-  subnets            = aws_subnet.public[*].id
+  subnets            = local.public_subnet_ids
 }
 
 resource "aws_lb_target_group" "api" {
   name        = "${local.name}-api"
   port        = local.api_port
   protocol    = "HTTP"
-  vpc_id      = aws_vpc.main.id
+  vpc_id      = local.vpc_id
   target_type = "ip"
   health_check {
     path    = "/ready"
@@ -399,7 +408,7 @@ resource "aws_lb_target_group" "web" {
   name        = "${local.name}-web"
   port        = local.web_port
   protocol    = "HTTP"
-  vpc_id      = aws_vpc.main.id
+  vpc_id      = local.vpc_id
   target_type = "ip"
   health_check {
     path    = "/healthz"
@@ -616,9 +625,9 @@ resource "aws_ecs_service" "api" {
   desired_count   = var.api_desired_count
   launch_type     = "FARGATE"
   network_configuration {
-    subnets          = aws_subnet.private[*].id
+    subnets          = local.private_subnet_ids
     security_groups  = [aws_security_group.ecs.id]
-    assign_public_ip = false
+    assign_public_ip = var.ecs_assign_public_ip
   }
   load_balancer {
     target_group_arn = aws_lb_target_group.api.arn
@@ -634,9 +643,9 @@ resource "aws_ecs_service" "web" {
   desired_count   = var.web_desired_count
   launch_type     = "FARGATE"
   network_configuration {
-    subnets          = aws_subnet.private[*].id
+    subnets          = local.private_subnet_ids
     security_groups  = [aws_security_group.ecs.id]
-    assign_public_ip = false
+    assign_public_ip = var.ecs_assign_public_ip
   }
   load_balancer {
     target_group_arn = aws_lb_target_group.web.arn
@@ -653,9 +662,9 @@ resource "aws_ecs_service" "worker" {
   desired_count   = var.worker_desired_count
   launch_type     = "FARGATE"
   network_configuration {
-    subnets          = aws_subnet.private[*].id
+    subnets          = local.private_subnet_ids
     security_groups  = [aws_security_group.ecs.id]
-    assign_public_ip = false
+    assign_public_ip = var.ecs_assign_public_ip
   }
 }
 

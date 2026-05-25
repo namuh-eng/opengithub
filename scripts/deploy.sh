@@ -35,6 +35,7 @@ Required env for deploy:
 Optional:
   ECR_WORKER_REPOSITORY ECS_WORKER_SERVICE ECS_WORKER_TASK_FAMILY
   CLOUDFRONT_DISTRIBUTION_ID, RUN_DB_MIGRATIONS=0, MIGRATION_CONTAINER_NAME, MIGRATION_ASSIGN_PUBLIC_IP, DRY_RUN=1
+  ECS_API_DESIRED_COUNT=1, ECS_WEB_DESIRED_COUNT=1, ECS_WORKER_DESIRED_COUNT
 
 Required env for rollback:
   AWS_REGION ECS_CLUSTER ECS_API_SERVICE ECS_WEB_SERVICE
@@ -224,6 +225,7 @@ deploy() {
   if [[ -n "${ECR_WORKER_REPOSITORY:-}" ]]; then
     worker_image="$(build_and_push worker Dockerfile.worker "$ECR_WORKER_REPOSITORY")"
   fi
+  MIGRATION_TASK_DEFINITION="$(register_task "$MIGRATION_TASK_DEFINITION" "$migration_image")"
   run_migration_task
   api_task="$(register_task "$ECS_API_TASK_FAMILY" "$api_image")"
   web_task="$(register_task "$ECS_WEB_TASK_FAMILY" "$web_image")"
@@ -231,10 +233,10 @@ deploy() {
     require_env ECS_WORKER_SERVICE ECS_WORKER_TASK_FAMILY
     worker_task="$(register_task "$ECS_WORKER_TASK_FAMILY" "$worker_image")"
   fi
-  aws_cmd ecs update-service --cluster "$ECS_CLUSTER" --service "$ECS_API_SERVICE" --task-definition "$api_task"
-  aws_cmd ecs update-service --cluster "$ECS_CLUSTER" --service "$ECS_WEB_SERVICE" --task-definition "$web_task"
+  aws_cmd ecs update-service --cluster "$ECS_CLUSTER" --service "$ECS_API_SERVICE" --task-definition "$api_task" --desired-count "${ECS_API_DESIRED_COUNT:-1}"
+  aws_cmd ecs update-service --cluster "$ECS_CLUSTER" --service "$ECS_WEB_SERVICE" --task-definition "$web_task" --desired-count "${ECS_WEB_DESIRED_COUNT:-1}"
   if [[ -n "${worker_task:-}" ]]; then
-    aws_cmd ecs update-service --cluster "$ECS_CLUSTER" --service "$ECS_WORKER_SERVICE" --task-definition "$worker_task"
+    aws_cmd ecs update-service --cluster "$ECS_CLUSTER" --service "$ECS_WORKER_SERVICE" --task-definition "$worker_task" --desired-count "${ECS_WORKER_DESIRED_COUNT:-1}"
   fi
   wait_for_services
   wait_for_url "api readiness" "${API_URL%/}/ready"
