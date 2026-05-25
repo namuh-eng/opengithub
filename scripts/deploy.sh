@@ -108,8 +108,8 @@ build_and_push() {
   local name="$1" dockerfile="$2" repo="$3" uri digest
   uri="$(image_uri "$repo")"
   log "building ${name} image git_sha=${GIT_SHA} image=${uri}"
-  run docker build --platform "$DOCKER_PLATFORM" -f "$ROOT_DIR/$dockerfile" -t "$uri" "$ROOT_DIR" || fatal "failed to build ${name} image"
-  run docker push "$uri" || fatal "failed to push ${name} image"
+  run docker build --platform "$DOCKER_PLATFORM" -f "$ROOT_DIR/$dockerfile" -t "$uri" "$ROOT_DIR" >&2 || fatal "failed to build ${name} image"
+  run docker push "$uri" >&2 || fatal "failed to push ${name} image"
   digest="$(aws_capture ecr describe-images --repository-name "$repo" --image-ids imageTag="$GIT_SHA" --query 'imageDetails[0].imageDigest' --output text)" || fatal "failed to resolve ${name} image digest"
   log "${name} image digest: ${digest}"
   printf '%s' "$uri"
