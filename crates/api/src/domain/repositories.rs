@@ -1,4 +1,5 @@
 use chrono::{DateTime, NaiveDate, TimeZone, Utc};
+use imara_diff::{Algorithm, Diff, InternedInput};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -2357,6 +2358,14 @@ pub enum RepositoryError {
     },
     #[error("invalid commit diff context: {0}")]
     InvalidDiffContext(String),
+    #[error("diff is too large to render")]
+    DiffTooLarge {
+        limit_files: Option<i64>,
+        actual_files: Option<i64>,
+        limit_lines: i64,
+        actual_lines: i64,
+        raw_href: Option<String>,
+    },
     #[error("repository branch policy already exists")]
     BranchPolicyConflict,
     #[error("repository security policy update conflicted with the current branch")]
@@ -12748,6 +12757,9 @@ struct CommitDetailSnapshotFile {
     byte_size: i64,
 }
 
+const COMMIT_DIFF_MAX_FILES: i64 = 2_000;
+const COMMIT_DIFF_MAX_VISIBLE_LINES: i64 = 50_000;
+
 async fn repository_commit_detail_files(
     pool: &PgPool,
     repository: &Repository,
@@ -12806,6 +12818,19 @@ async fn repository_commit_detail_files(
     for removed_path in &consumed_removed {
         paths.remove(removed_path);
     }
+    if paths.len() as i64 > COMMIT_DIFF_MAX_FILES {
+        return Err(RepositoryError::DiffTooLarge {
+            limit_files: Some(COMMIT_DIFF_MAX_FILES),
+            actual_files: Some(paths.len() as i64),
+            limit_lines: COMMIT_DIFF_MAX_VISIBLE_LINES,
+            actual_lines: 0,
+            raw_href: Some(format!(
+                "/{}/{}/commit/{}",
+                repository.owner_login, repository.name, commit_oid
+            )),
+        });
+    }
+    let mut total_visible_lines = 0_i64;
     let mut files = Vec::new();
     for path in paths {
         let current = current_files.get(&path);
@@ -12837,6 +12862,22 @@ async fn repository_commit_detail_files(
         } else {
             commit_detail_hunks_for_file(&path, old_content, new_content)
         };
+        total_visible_lines += hunks
+            .iter()
+            .map(|hunk| hunk.lines.len() as i64)
+            .sum::<i64>();
+        if total_visible_lines > COMMIT_DIFF_MAX_VISIBLE_LINES {
+            return Err(RepositoryError::DiffTooLarge {
+                limit_files: Some(COMMIT_DIFF_MAX_FILES),
+                actual_files: Some(files.len() as i64 + 1),
+                limit_lines: COMMIT_DIFF_MAX_VISIBLE_LINES,
+                actual_lines: total_visible_lines,
+                raw_href: Some(format!(
+                    "/{}/{}/commit/{}",
+                    repository.owner_login, repository.name, commit_oid
+                )),
+            });
+        }
         let anchor = commit_detail_anchor_for_path(&path);
         let encoded_path = percent_encode_path(&path);
         let view_href = format!(
@@ -12911,76 +12952,70 @@ fn commit_detail_hunks_for_file(
 ) -> (Vec<RepositoryCommitDetailHunk>, i64, i64) {
     let old_lines = old_content.lines().collect::<Vec<_>>();
     let new_lines = new_content.lines().collect::<Vec<_>>();
+    if old_lines == new_lines {
+        return (Vec::new(), 0, 0);
+    }
+
+    let input = InternedInput::new(old_content, new_content);
+    let mut diff = Diff::compute(Algorithm::MyersMinimal, &input);
+    diff.postprocess_lines(&input);
+
     let mut lines = Vec::new();
+    let mut old_index = 0_usize;
+    let mut new_index = 0_usize;
     let mut old_line = 1_i64;
     let mut new_line = 1_i64;
     let mut position = 1_i64;
     let mut additions = 0_i64;
     let mut deletions = 0_i64;
-    let max_len = old_lines.len().max(new_lines.len());
-    for index in 0..max_len {
-        match (old_lines.get(index), new_lines.get(index)) {
-            (Some(old), Some(new)) if old == new => {
-                lines.push(RepositoryCommitDetailLine {
-                    kind: "context".to_owned(),
-                    old_line: Some(old_line),
-                    new_line: Some(new_line),
-                    content: (*old).to_owned(),
-                    position,
-                });
-                old_line += 1;
-                new_line += 1;
-                position += 1;
-            }
-            (Some(old), Some(new)) => {
-                lines.push(RepositoryCommitDetailLine {
-                    kind: "removed".to_owned(),
-                    old_line: Some(old_line),
-                    new_line: None,
-                    content: (*old).to_owned(),
-                    position,
-                });
-                old_line += 1;
-                position += 1;
-                deletions += 1;
-                lines.push(RepositoryCommitDetailLine {
-                    kind: "added".to_owned(),
-                    old_line: None,
-                    new_line: Some(new_line),
-                    content: (*new).to_owned(),
-                    position,
-                });
-                new_line += 1;
-                position += 1;
-                additions += 1;
-            }
-            (Some(old), None) => {
-                lines.push(RepositoryCommitDetailLine {
-                    kind: "removed".to_owned(),
-                    old_line: Some(old_line),
-                    new_line: None,
-                    content: (*old).to_owned(),
-                    position,
-                });
-                old_line += 1;
-                position += 1;
-                deletions += 1;
-            }
-            (None, Some(new)) => {
-                lines.push(RepositoryCommitDetailLine {
-                    kind: "added".to_owned(),
-                    old_line: None,
-                    new_line: Some(new_line),
-                    content: (*new).to_owned(),
-                    position,
-                });
-                new_line += 1;
-                position += 1;
-                additions += 1;
-            }
-            (None, None) => {}
+
+    while old_index < old_lines.len() || new_index < new_lines.len() {
+        let old_removed = old_index < old_lines.len() && diff.is_removed(old_index as u32);
+        let new_added = new_index < new_lines.len() && diff.is_added(new_index as u32);
+        if old_index < old_lines.len() && new_index < new_lines.len() && !old_removed && !new_added {
+            lines.push(RepositoryCommitDetailLine {
+                kind: "context".to_owned(),
+                old_line: Some(old_line),
+                new_line: Some(new_line),
+                content: old_lines[old_index].to_owned(),
+                position,
+            });
+            old_index += 1;
+            new_index += 1;
+            old_line += 1;
+            new_line += 1;
+            position += 1;
+            continue;
+        }
+
+        while old_index < old_lines.len() && diff.is_removed(old_index as u32) {
+            lines.push(RepositoryCommitDetailLine {
+                kind: "removed".to_owned(),
+                old_line: Some(old_line),
+                new_line: None,
+                content: old_lines[old_index].to_owned(),
+                position,
+            });
+            old_index += 1;
+            old_line += 1;
+            position += 1;
+            deletions += 1;
+        }
+        while new_index < new_lines.len() && diff.is_added(new_index as u32) {
+            lines.push(RepositoryCommitDetailLine {
+                kind: "added".to_owned(),
+                old_line: None,
+                new_line: Some(new_line),
+                content: new_lines[new_index].to_owned(),
+                position,
+            });
+            new_index += 1;
+            new_line += 1;
+            position += 1;
+            additions += 1;
         }
     }
+
     if lines.is_empty() {
         return (Vec::new(), additions, deletions);
     }
@@ -14464,5 +14499,49 @@ fn repository_file_from_row(row: sqlx::postgres::PgRow) -> RepositoryFile {
         oid: row.get("oid"),
         byte_size: row.get("byte_size"),
         created_at: row.get("created_at"),
+    }
+}
+
+
+#[cfg(test)]
+mod diff_correctness_tests {
+    use super::*;
+
+    #[test]
+    fn commit_detail_diff_handles_insertions_without_positional_zip() {
+        let (hunks, additions, deletions) = commit_detail_hunks_for_file(
+            "README.md",
+            "alpha\nbravo\ncharlie\n",
+            "alpha\ninserted\nbravo\ncharlie\n",
+        );
+        let lines = &hunks[0].lines;
+        assert_eq!(additions, 1);
+        assert_eq!(deletions, 0);
+        assert_eq!(lines.iter().filter(|line| line.kind == "added").count(), 1);
+        assert_eq!(lines.iter().filter(|line| line.kind == "removed").count(), 0);
+        assert_eq!(lines[1].kind, "added");
+        assert_eq!(lines[1].content, "inserted");
+        assert_eq!(lines[2].kind, "context");
+        assert_eq!(lines[2].old_line, Some(2));
+        assert_eq!(lines[2].new_line, Some(3));
+    }
+
+    #[test]
+    fn commit_detail_diff_handles_deletions_without_line_shift_rewrites() {
+        let (hunks, additions, deletions) = commit_detail_hunks_for_file(
+            "src/lib.rs",
+            "alpha\nremoved\nbravo\ncharlie\n",
+            "alpha\nbravo\ncharlie\n",
+        );
+        let lines = &hunks[0].lines;
+        assert_eq!(additions, 0);
+        assert_eq!(deletions, 1);
+        assert_eq!(lines.iter().filter(|line| line.kind == "removed").count(), 1);
+        assert_eq!(lines.iter().filter(|line| line.kind == "added").count(), 0);
+        assert_eq!(lines[1].kind, "removed");
+        assert_eq!(lines[1].content, "removed");
+        assert_eq!(lines[2].kind, "context");
+        assert_eq!(lines[2].old_line, Some(3));
+        assert_eq!(lines[2].new_line, Some(2));
     }
 }

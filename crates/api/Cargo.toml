@@ -36,6 +36,7 @@ ammonia.workspace = true
 regex.workspace = true
 dotenvy.workspace = true
 flate2.workspace = true
+imara-diff.workspace = true
 
 [dev-dependencies]
 criterion.workspace = true
