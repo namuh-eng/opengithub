@@ -396,6 +396,14 @@ async fn pull_request_diff_review_contract_returns_files_hunks_and_viewer_state(
             .len(),
         1
     );
+    assert_eq!(
+        anonymous_body["files"][1]["hunks"][0]["lines"][2]["commentCount"], 1,
+        "anonymous readers should see published comments counted on their diff line"
+    );
+    assert_eq!(
+        anonymous_body["files"][1]["hunks"][0]["lines"][3]["commentCount"], 0,
+        "anonymous readers should not see pending comments in line counts"
+    );
     assert_eq!(anonymous_body["files"][1]["viewed"], false);
     assert_eq!(anonymous_body["pendingReview"]["commentCount"], 0);
     assert_eq!(anonymous_body["commits"][0]["shortOid"], "abcdef1");
@@ -432,6 +440,14 @@ async fn pull_request_diff_review_contract_returns_files_hunks_and_viewer_state(
     assert_eq!(owner_body["pullRequest"]["viewerPermission"], "owner");
     assert_eq!(owner_body["files"][0]["viewed"], false);
     assert_eq!(owner_body["files"][1]["viewed"], true);
+    assert_eq!(
+        owner_body["files"][1]["hunks"][0]["lines"][2]["commentCount"], 1,
+        "owner should see the published line comment count"
+    );
+    assert_eq!(
+        owner_body["files"][1]["hunks"][0]["lines"][3]["commentCount"], 1,
+        "draft author should see their pending line comment count"
+    );
     assert_eq!(owner_body["pendingReview"]["commentCount"], 1);
     assert_eq!(
         owner_body["pendingReview"]["summaryBody"],
@@ -607,6 +623,11 @@ async fn pull_request_diff_review_contract_returns_files_hunks_and_viewer_state(
             .len(),
         3,
         "draft author should see the seeded and newly saved pending comments"
+    );
+    assert_eq!(
+        owner_after_draft_body["files"][1]["hunks"][0]["lines"][2]["commentCount"],
+        2,
+        "the set-based aggregate should count published plus actor-pending comments on the same line"
     );
     assert_eq!(owner_after_draft_body["pendingReview"]["commentCount"], 2);
 

@@ -2339,21 +2339,22 @@ pub async fn pull_request_diff_review_for_viewer(
             JOIN pull_request_file_hunks hunks ON hunks.id = lines.hunk_id
             LEFT JOIN (
                 SELECT comments.pull_request_file_id,
-                       COALESCE(comments.new_line, comments.old_line) AS line_key,
-                       COUNT(*) FILTER (
-                           WHERE comments.state = 'published'
-                              OR (comments.state = 'pending' AND comments.author_user_id = $2)
-                       ) AS comment_count
+                       comments.new_line,
+                       comments.old_line,
+                       COUNT(*) AS comment_count
                 FROM pull_request_review_comments comments
                 WHERE comments.pull_request_file_id = ANY($3)
                   AND (
                     comments.state = 'published'
                     OR (comments.state = 'pending' AND comments.author_user_id = $2)
                   )
-                GROUP BY comments.pull_request_file_id, COALESCE(comments.new_line, comments.old_line)
+                GROUP BY comments.pull_request_file_id, comments.new_line, comments.old_line
             ) comment_counts
               ON comment_counts.pull_request_file_id = hunks.pull_request_file_id
-             AND comment_counts.line_key = COALESCE(lines.new_line, lines.old_line)
+             AND (
+                (lines.new_line IS NOT NULL AND comment_counts.new_line = lines.new_line)
+                OR (lines.old_line IS NOT NULL AND comment_counts.old_line = lines.old_line)
+             )
             WHERE lines.hunk_id = ANY($1)
             ORDER BY lines.hunk_id, lines.position
             "#,
