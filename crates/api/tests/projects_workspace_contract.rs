@@ -2538,7 +2538,10 @@ async fn project_settings_mutations_enforce_permissions_policy_and_audit_events(
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert!(body["teamGrants"].as_array().expect("team grants").is_empty());
+    assert!(body["teamGrants"]
+        .as_array()
+        .expect("team grants")
+        .is_empty());
 
     let (status, _, body) = delete_json_body(
         app,

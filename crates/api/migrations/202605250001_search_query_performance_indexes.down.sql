@@ -1,0 +1,8 @@
+DROP INDEX IF EXISTS issue_cross_references_target_source_idx;
+DROP INDEX IF EXISTS search_index_events_created_idx;
+DROP INDEX IF EXISTS search_index_events_repository_status_created_idx;
+DROP INDEX IF EXISTS repository_permissions_user_repository_idx;
+DROP INDEX IF EXISTS search_documents_collaboration_state_updated_idx;
+DROP INDEX IF EXISTS search_documents_code_branch_language_updated_idx;
+DROP INDEX IF EXISTS search_documents_kind_visibility_updated_idx;
+DROP INDEX IF EXISTS search_documents_kind_updated_idx;
