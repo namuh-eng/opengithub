@@ -547,14 +547,7 @@ resource "aws_ecs_task_definition" "api" {
     image        = local.api_image
     essential    = true
     portMappings = [{ containerPort = local.api_port, protocol = "tcp" }]
-    healthCheck = {
-      command     = ["CMD-SHELL", "curl -fsS http://127.0.0.1:${local.api_port}/health >/dev/null || exit 1"]
-      interval    = 30
-      timeout     = 5
-      retries     = 3
-      startPeriod = 15
-    }
-    secrets = concat([{ name = "DATABASE_URL", valueFrom = aws_secretsmanager_secret.database_url.arn }], [for k, s in aws_secretsmanager_secret.app : { name = k, valueFrom = s.arn }])
+    secrets      = concat([{ name = "DATABASE_URL", valueFrom = aws_secretsmanager_secret.database_url.arn }], [for k, s in aws_secretsmanager_secret.app : { name = k, valueFrom = s.arn }])
     environment = concat(
       local.common_runtime_env,
       local.storage_env,
@@ -578,14 +571,7 @@ resource "aws_ecs_task_definition" "web" {
     image        = local.web_image
     essential    = true
     portMappings = [{ containerPort = local.web_port, protocol = "tcp" }]
-    healthCheck = {
-      command     = ["CMD-SHELL", "curl -fsS http://127.0.0.1:${local.web_port}/healthz >/dev/null || exit 1"]
-      interval    = 30
-      timeout     = 5
-      retries     = 3
-      startPeriod = 15
-    }
-    secrets = [for k, s in aws_secretsmanager_secret.app : { name = k, valueFrom = s.arn }]
+    secrets      = [for k, s in aws_secretsmanager_secret.app : { name = k, valueFrom = s.arn }]
     environment = concat(
       local.common_runtime_env,
       [{ name = "PORT", value = tostring(local.web_port) }, { name = "NEXT_PUBLIC_APP_URL", value = local.app_url }, { name = "NEXT_PUBLIC_API_URL", value = local.api_url }]

@@ -40,9 +40,11 @@ static_checks() {
   grep -q 'containerPort = local.web_port' "$TF_DIR/main.tf"
   grep -q 'path    = "/ready"' "$TF_DIR/main.tf"
   grep -q 'path    = "/healthz"' "$TF_DIR/main.tf"
-  grep -q 'http://127.0.0.1:${local.api_port}/health' "$TF_DIR/main.tf"
-  grep -q 'http://127.0.0.1:${local.web_port}/healthz' "$TF_DIR/main.tf"
   grep -q '"/ready"' "$TF_DIR/main.tf"
+  if grep -q 'healthCheck *= *{' "$TF_DIR/main.tf"; then
+    echo "ECS task definitions should rely on ALB target health checks; container health checks can conflict with minimal runtime images." >&2
+    return 1
+  fi
   if grep -Fq '***@' "$TF_DIR/main.tf"; then
     echo "DATABASE_URL secret must contain the generated password, not a redacted placeholder." >&2
     return 1
