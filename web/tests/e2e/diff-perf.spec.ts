@@ -50,7 +50,8 @@ test.beforeEach(async ({ page }) => {
   await waitForApiHealth(page);
 });
 
-test.afterEach(async (_, testInfo) => {
+// biome-ignore lint/correctness/noEmptyPattern: Playwright requires destructuring on the first arg
+test.afterEach(async ({}, testInfo) => {
   await testInfo.attach("diff-perf-metrics.json", {
     body: JSON.stringify(metrics, null, 2),
     contentType: "application/json",
@@ -136,7 +137,7 @@ test("captures gated diff performance baselines across PR, commit, and wiki surf
 });
 
 async function waitForApiHealth(page: Page) {
-  for (let attempt = 0; attempt < 40; attempt += 1) {
+  for (let attempt = 0; attempt < 180; attempt += 1) {
     try {
       const response = await page.request.get("http://localhost:3016/health", {
         timeout: 1000,
