@@ -2,8 +2,12 @@ import type { Page } from "@playwright/test";
 import { expect, skipWithoutTestDb, test } from "./_fixtures/auth";
 
 const perfEnabled = process.env.OPENGITHUB_DIFF_PERF_E2E === "1";
-const serverBudgetMs = Number(process.env.OPENGITHUB_DIFF_PERF_SERVER_BUDGET_MS ?? 800);
-const ttiBudgetMs = Number(process.env.OPENGITHUB_DIFF_PERF_TTI_BUDGET_MS ?? 800);
+const serverBudgetMs = Number(
+  process.env.OPENGITHUB_DIFF_PERF_SERVER_BUDGET_MS ?? 800,
+);
+const ttiBudgetMs = Number(
+  process.env.OPENGITHUB_DIFF_PERF_TTI_BUDGET_MS ?? 800,
+);
 
 test.skip(
   !perfEnabled || skipWithoutTestDb(),
@@ -56,7 +60,9 @@ test("commit diff baseline captures server and render timings", async ({
 
   await page.context().tracing.start({ screenshots: false, snapshots: true });
   const metrics = await timedGoto(page, detailHref ?? "");
-  await page.context().tracing.stop({ path: testInfo.outputPath("commit-diff-trace.zip") });
+  await page
+    .context()
+    .tracing.stop({ path: testInfo.outputPath("commit-diff-trace.zip") });
 
   expect(metrics.response?.ok()).toBe(true);
   expect(metrics.serverMs).toBeLessThanOrEqual(serverBudgetMs);
