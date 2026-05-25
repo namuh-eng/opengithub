@@ -2229,16 +2229,10 @@ pub async fn pull_request_detail_view_for_viewer(
     })
 }
 
-pub async fn pull_request_diff_review_for_viewer(
-    pool: &PgPool,
-    repository_id: Uuid,
-    number: i64,
-    actor_user_id: Option<Uuid>,
-    query: PullRequestDiffReviewQuery,
-) -> Result<PullRequestDiffReviewView, CollaborationError> {
-    let _span = tracing::info_span!(
-        "pull_request_diff_review_for_viewer",
-        %repository_id,
+#[tracing::instrument(
+    skip_all,
+    fields(
+        repository_id = %repository_id,
         number,
         actor_present = actor_user_id.is_some(),
         page = query.page,
@@ -2246,7 +2240,14 @@ pub async fn pull_request_diff_review_for_viewer(
         has_filter = query.filter.as_deref().is_some_and(|value| !value.trim().is_empty()),
         has_commit = query.commit.as_deref().is_some_and(|value| !value.trim().is_empty()),
     )
-    .entered();
+)]
+pub async fn pull_request_diff_review_for_viewer(
+    pool: &PgPool,
+    repository_id: Uuid,
+    number: i64,
+    actor_user_id: Option<Uuid>,
+    query: PullRequestDiffReviewQuery,
+) -> Result<PullRequestDiffReviewView, CollaborationError> {
     let view = normalize_diff_view(&query.view)?;
     let whitespace = normalize_diff_whitespace(&query.whitespace)?;
     let page = query.page.max(1);

@@ -1915,11 +1915,15 @@ async fn wiki_page_for_revision_pair(
     })
 }
 
+#[tracing::instrument(
+    skip_all,
+    fields(path, old_bytes = old_markdown.len(), new_bytes = new_markdown.len())
+)]
 fn wiki_markdown_diff(
     path: &str,
     old_markdown: &str,
     new_markdown: &str,
-) -> Result<WikiMarkdownDiffResult, RepositoryError> {
+) -> WikiMarkdownDiffResult {
     const MAX_DIFF_LINES: usize = 500;
     const MAX_DIFF_MATRIX_CELLS: usize = 4_000_000;
     let old_line_count = old_markdown.lines().count();
