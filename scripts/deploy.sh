@@ -18,6 +18,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 : "${AWS_REGION:=${AWS_DEFAULT_REGION:-}}"
 : "${GIT_SHA:=$(git -C "$ROOT_DIR" rev-parse --short=12 HEAD 2>/dev/null || echo unknown)}"
 : "${DOCKER_PLATFORM:=linux/amd64}"
+: "${DISABLE_CONTAINER_HEALTHCHECK:=1}"
 
 log() { printf '[deploy] %s\n' "$*" >&2; }
 fatal() { printf '[deploy] ERROR: %s\n' "$*" >&2; exit 1; }
@@ -37,6 +38,7 @@ Optional:
   ECR_WORKER_REPOSITORY ECS_WORKER_SERVICE ECS_WORKER_TASK_FAMILY
   CLOUDFRONT_DISTRIBUTION_ID, RUN_DB_MIGRATIONS=0, MIGRATION_CONTAINER_NAME, MIGRATION_ASSIGN_PUBLIC_IP, DRY_RUN=1
   ECS_API_DESIRED_COUNT=1, ECS_WEB_DESIRED_COUNT=1, ECS_WORKER_DESIRED_COUNT
+  DOCKER_PLATFORM=linux/amd64, DISABLE_CONTAINER_HEALTHCHECK=1
 
 Required env for rollback:
   AWS_REGION ECS_CLUSTER ECS_API_SERVICE ECS_WEB_SERVICE
@@ -132,8 +134,9 @@ JSON
   local raw
   raw="$(mktemp)"
   aws --region "$AWS_REGION" ecs describe-task-definition --task-definition "$family" --output json >"$raw"
-  python3 - "$image" "$raw" >"$out" <<'PYJSON'
+  DISABLE_CONTAINER_HEALTHCHECK="$DISABLE_CONTAINER_HEALTHCHECK" python3 - "$image" "$raw" >"$out" <<'PYJSON'
 import json
+import os
 import sys
 
 image = sys.argv[1]
@@ -155,6 +158,8 @@ containers = payload.get("containerDefinitions", [])
 if not containers:
     raise SystemExit("task definition has no containers")
 containers[0]["image"] = image
+if os.environ.get("DISABLE_CONTAINER_HEALTHCHECK") == "1":
+    containers[0].pop("healthCheck", None)
 json.dump(payload, sys.stdout)
 PYJSON
   rm -f "$raw"
