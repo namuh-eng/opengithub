@@ -108,9 +108,9 @@ build_and_push() {
   local name="$1" dockerfile="$2" repo="$3" uri digest
   uri="$(image_uri "$repo")"
   log "building ${name} image git_sha=${GIT_SHA} image=${uri}"
-  run docker build --platform "$DOCKER_PLATFORM" -f "$ROOT_DIR/$dockerfile" -t "$uri" "$ROOT_DIR"
-  run docker push "$uri"
-  digest="$(aws_capture ecr describe-images --repository-name "$repo" --image-ids imageTag="$GIT_SHA" --query 'imageDetails[0].imageDigest' --output text)"
+  run docker build --platform "$DOCKER_PLATFORM" -f "$ROOT_DIR/$dockerfile" -t "$uri" "$ROOT_DIR" || fatal "failed to build ${name} image"
+  run docker push "$uri" || fatal "failed to push ${name} image"
+  digest="$(aws_capture ecr describe-images --repository-name "$repo" --image-ids imageTag="$GIT_SHA" --query 'imageDetails[0].imageDigest' --output text)" || fatal "failed to resolve ${name} image digest"
   log "${name} image digest: ${digest}"
   printf '%s' "$uri"
 }
@@ -204,7 +204,7 @@ register_task() {
   local family="$1" image="$2" tmp arn
   tmp="$(mktemp)"
   render_task_def "$family" "$image" "$tmp"
-  arn="$(aws_capture ecs register-task-definition --cli-input-json "file://$tmp" --query 'taskDefinition.taskDefinitionArn' --output text)"
+  arn="$(aws_capture ecs register-task-definition --cli-input-json "file://$tmp" --query 'taskDefinition.taskDefinitionArn' --output text)" || fatal "failed to register task definition family=${family}"
   rm -f "$tmp"
   log "registered task definition family=${family} arn=${arn}"
   printf '%s' "$arn"
