@@ -299,19 +299,6 @@ fn map_dashboard_error(error: DashboardError) -> (StatusCode, Json<ErrorEnvelope
         | DashboardError::Repositories(RepositoryError::RefNotFoundWithRecovery { .. }) => {
             error_response(StatusCode::NOT_FOUND, "not_found", error.to_string())
         }
-        DashboardError::Repositories(RepositoryError::DiffTooLarge {
-            limit_lines,
-            actual_lines,
-        }) => error_response_with_details(
-            StatusCode::PAYLOAD_TOO_LARGE,
-            "diff_too_large",
-            "Diff is too large to render.".to_owned(),
-            json!({
-                "reason": "diff_too_large",
-                "limit_lines": limit_lines,
-                "actual_lines": actual_lines,
-            }),
-        ),
         DashboardError::Repositories(RepositoryError::GitStorageFailed)
         | DashboardError::Repositories(RepositoryError::Sqlx(_))
         | DashboardError::Onboarding(OnboardingError::Sqlx(_))
