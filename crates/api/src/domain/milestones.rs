@@ -255,11 +255,11 @@ pub async fn repository_milestone_detail_for_actor_by_owner_name(
     let row = sqlx::query(&milestone_select_sql(
         "milestones.repository_id = $1 AND milestones.id = $2",
     ))
-        .bind(repository.id)
-        .bind(milestone_id)
-        .fetch_optional(pool)
-        .await?
-        .ok_or(MilestonesError::MilestoneNotFound)?;
+    .bind(repository.id)
+    .bind(milestone_id)
+    .fetch_optional(pool)
+    .await?
+    .ok_or(MilestonesError::MilestoneNotFound)?;
     let summary = summary_from_row(row, &repository)?;
     let description_html = render_markdown(
         Some(pool),
