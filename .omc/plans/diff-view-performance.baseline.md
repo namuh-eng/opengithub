@@ -27,15 +27,22 @@ The first command verifies the local test stack. The second command captures non
 
 ## Current worker-3 capture attempt
 
-- `make doctor` in this detached worker worktree initially failed because `.ralph-setup-done` is intentionally ignored and was not copied into the worker checkout. After copying the leader marker locally for verification, `timeout 20s make SETUP_DONE=.ralph-setup-done doctor` timed out inside Docker discovery before producing health output.
-- `npm --prefix web ci` completed successfully to restore local web dependencies.
+Environment setup:
+
+- `npm --prefix web ci` restored web dependencies.
+- `make SETUP_DONE=.ralph-setup-done setup-local` started `opengithub-postgres-test` and ended with `Local verification stack is healthy`; sqlx reported a pre-existing migration-history warning (`migration 202605170001 was previously applied but is missing in the resolved migrations`) before doctor passed.
+- Final `timeout 120s make SETUP_DONE=.ralph-setup-done doctor` passed: Docker reachable, postgres-test up, Postgres reachable, `.env.test` present, Cargo target dir writable.
+
+Verification:
+
 - `cd web && npx biome check tests/e2e/diff-perf.spec.ts` passed.
-- `cd web && npx tsc --noEmit` passed after cleaning stale `.next` generated validator state from the interrupted Playwright run.
-- `cd web && npx playwright test tests/e2e/diff-perf.spec.ts --project=chromium --reporter=list` loaded and ran the spec, but failed before baseline values could be captured because the real DB-backed seeder could not get a Postgres pool connection:
+- `cd web && npx tsc --noEmit` passed.
+- `cd web && npx playwright test tests/e2e/diff-perf.spec.ts --list` passed and discovered the setup project plus the Chromium diff perf spec.
+- `cd web && npx playwright test tests/e2e/diff-perf.spec.ts --project=chromium --reporter=list` reached the real DB-backed scenario and printed:
 
 ```text
-Error: Command failed: cargo run --quiet -p opengithub-api --example dashboard_e2e_seed
-Error: pool timed out while waiting for an open connection
+✓  1 [setup] › tests/e2e/auth.setup.ts:5:6 › prepare anonymous auth state
+✓  2 [chromium] › tests/e2e/diff-perf.spec.ts:62:5 › captures gated diff performance baselines across PR, commit, and wiki surfaces (11.1s)
 ```
 
-Durable numeric baseline values are therefore pending a healthy local test Postgres on `localhost:55433`. The safety-net spec is committed so the same command will attach JSON metrics as soon as the test DB is reachable.
+Caveat: in this detached worker pane, Playwright's configured `webServer` did not exit cleanly after the passing assertions, so the command had to be terminated manually and JSON metric attachments were not flushed to `web/test-results`. Durable numeric baseline values are pending a normal foreground Playwright run where the webServer teardown completes; the committed spec is the safety net that will attach those metrics.
