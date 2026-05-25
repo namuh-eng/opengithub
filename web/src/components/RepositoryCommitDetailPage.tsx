@@ -186,7 +186,8 @@ function searchMatchCount(
         (hunkTotal, hunk) =>
           hunkTotal +
           hunk.lines.reduce(
-            (lineTotal, line) => lineTotal + countLineMatches(line, normalizedQuery),
+            (lineTotal, line) =>
+              lineTotal + countLineMatches(line, normalizedQuery),
             0,
           ),
         0,
@@ -239,7 +240,6 @@ const HighlightedCode = memo(function HighlightedCode({
   }
   return <>{parts}</>;
 });
-
 
 function commitDiffLineKey(hunkId: string, line: RepositoryCommitDetailLine) {
   return `${hunkId}:${line.position}:${line.oldLine ?? "x"}:${line.newLine ?? "x"}:${line.kind}`;
@@ -577,7 +577,10 @@ export function RepositoryCommitDetailPage({
   >({});
   const [hunkLoading, setHunkLoading] = useState<Record<string, boolean>>({});
   const [hunkErrors, setHunkErrors] = useState<Record<string, string>>({});
-  const normalizedFileFilter = useMemo(() => normalizeQuery(fileFilter), [fileFilter]);
+  const normalizedFileFilter = useMemo(
+    () => normalizeQuery(fileFilter),
+    [fileFilter],
+  );
   const normalizedSearchQuery = useMemo(
     () => normalizeQuery(searchQuery),
     [searchQuery],

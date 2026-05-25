@@ -42,7 +42,8 @@ function wikiDiffLineKey(
   line: RepositoryWikiDiffLine,
   index: number,
 ) {
-  const kindTag = line.kind === "addition" ? "add" : line.kind === "deletion" ? "del" : "ctx";
+  const kindTag =
+    line.kind === "addition" ? "add" : line.kind === "deletion" ? "del" : "ctx";
   return `${hunkHeader}:${kindTag}:${line.oldNumber ?? "x"}:${line.newNumber ?? "x"}:${index}`;
 }
 

@@ -757,14 +757,14 @@ function DiffFile({
             <p className="t-label mb-3">File comments</p>
             <div className="space-y-3">
               {fileComments.map((comment) => (
-                  <ReviewCommentThread
-                    activePath={activePath}
-                    comment={comment}
-                    key={comment.id}
-                    onDelete={deleteComment}
-                    onUpdate={updateComment}
-                  />
-                ))}
+                <ReviewCommentThread
+                  activePath={activePath}
+                  comment={comment}
+                  key={comment.id}
+                  onDelete={deleteComment}
+                  onUpdate={updateComment}
+                />
+              ))}
             </div>
           </div>
         ) : null}
