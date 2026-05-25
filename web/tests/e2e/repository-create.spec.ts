@@ -156,7 +156,7 @@ test("signed-in repository creation submits, redirects, and reports duplicates",
   await expect(
     page.getByRole("heading", { name: normalizedName }),
   ).toBeVisible();
-  await expect(page.getByText("private")).toBeVisible();
+  await expect(page.getByText("private", { exact: true })).toBeVisible();
   await expect(page.getByText("Default branch")).toBeVisible();
   await expect(
     page

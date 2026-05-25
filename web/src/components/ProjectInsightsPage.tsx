@@ -255,7 +255,7 @@ export function ProjectInsightsPage({
       await navigator.clipboard?.writeText(href);
       setShareState("Share link copied.");
     } catch {
-      setShareState(selectedShareHref);
+      setShareState(`Share link: ${selectedShareHref}`);
     }
   }
 
@@ -285,6 +285,7 @@ export function ProjectInsightsPage({
               "expectedUpdatedAt",
             ),
           };
+    setShareState(null);
     setMutationState({ status: "saving", message: "Saving chart..." });
     const response = await fetch(endpoint, {
       method:
@@ -305,7 +306,6 @@ export function ProjectInsightsPage({
       });
       return;
     }
-    setShareState(null);
     setCurrentInsights(payload as ProjectInsights);
     setMutationState({
       status: "success",

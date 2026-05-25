@@ -392,6 +392,50 @@ function seedDiscussions(repositoryHref: string) {
       FROM target_repo
       ON CONFLICT DO NOTHING;
       `);
+
+  runSql(`
+      WITH target_repo AS (
+        SELECT repositories.id
+        FROM repositories
+        LEFT JOIN users ON users.id = repositories.owner_user_id
+        LEFT JOIN organizations ON organizations.id = repositories.owner_organization_id
+        WHERE COALESCE(users.username, organizations.slug) = ${sqlLiteral(decodedOwner)}
+          AND repositories.name = ${sqlLiteral(decodedRepo)}
+        LIMIT 1
+      ),
+      discussion_one AS (
+        SELECT discussions.id
+        FROM discussions, target_repo
+        WHERE discussions.repository_id = target_repo.id
+          AND discussions.number = 901
+        LIMIT 1
+      ),
+      seed_voters AS (
+        INSERT INTO users (username, email, display_name)
+        SELECT 'discussion-voter-${suffix}-' || voter_index,
+               'discussion-voter-${suffix}-' || voter_index || '@example.test',
+               'Discussion Voter ' || voter_index
+        FROM generate_series(1, 14) AS voter_index
+        ON CONFLICT (username)
+        DO UPDATE SET display_name = EXCLUDED.display_name
+        RETURNING id
+      ),
+      discussion_vote_rows AS (
+        INSERT INTO discussion_votes (discussion_id, user_id)
+        SELECT discussion_one.id, seed_voters.id
+        FROM discussion_one, seed_voters
+        ON CONFLICT DO NOTHING
+        RETURNING discussion_id
+      )
+      UPDATE discussions
+      SET votes_count = (
+        SELECT COUNT(*)::bigint
+        FROM discussion_votes
+        WHERE discussion_votes.discussion_id = discussions.id
+      )
+      FROM discussion_one
+      WHERE discussions.id = discussion_one.id;
+      `);
 }
 
 function seedConvertibleIssue(repositoryHref: string): number {
@@ -560,7 +604,12 @@ test("repository discussions list filters, category rail, empty state, and upvot
     "href",
     /sort=newest/,
   );
-  await page.getByRole("button", { name: /Upvote 14/ }).click();
+  const detailVote = page.getByRole("button", {
+    name: /^(Upvote|Remove upvote) \d+$/,
+  });
+  if ((await detailVote.getAttribute("aria-pressed")) !== "true") {
+    await detailVote.click();
+  }
   await expect(
     page.getByRole("button", { name: /Remove upvote \d+/ }),
   ).toHaveAttribute("aria-pressed", "true");

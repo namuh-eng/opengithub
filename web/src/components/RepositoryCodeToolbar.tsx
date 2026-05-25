@@ -33,6 +33,8 @@ type RepositoryRefControlProps = RepositoryToolbarTargetProps & {
 
 type RepositoryFileFinderProps = RepositoryRefControlProps;
 
+const EMPTY_REPOSITORY_FILES: RepositoryFile[] = [];
+
 function formatCount(value: number, label: string) {
   return `${new Intl.NumberFormat("en").format(value)} ${label}`;
 }
@@ -213,7 +215,7 @@ export function RepositoryFileFinder({
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPending, startTransition] = useTransition();
   const base = basePath(repository);
-  const files = repository.files ?? [];
+  const files = repository.files ?? EMPTY_REPOSITORY_FILES;
   const currentRef = activeRef ?? repository.default_branch;
 
   useEffect(() => {

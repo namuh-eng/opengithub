@@ -70,7 +70,7 @@ fn header_i32(headers: &HeaderMap, name: &str) -> i32 {
 }
 
 #[tokio::test]
-async fn api_responses_include_rate_limit_and_version_headers_without_database() {
+async fn health_is_not_rate_limited() {
     let mut headers = HeaderMap::new();
     headers.insert(
         HeaderName::from_static("x-github-api-version"),
@@ -83,21 +83,8 @@ async fn api_responses_include_rate_limit_and_version_headers_without_database()
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["status"], "ok");
     assert!(body.get("database").is_none());
-    assert_eq!(header_i32(&response_headers, "x-ratelimit-limit"), 60);
-    assert_eq!(header_i32(&response_headers, "x-ratelimit-used"), 0);
-    assert_eq!(header_i32(&response_headers, "x-ratelimit-remaining"), 60);
-    assert_eq!(
-        response_headers
-            .get("x-ratelimit-resource")
-            .and_then(|value| value.to_str().ok()),
-        Some("core")
-    );
-    assert_eq!(
-        response_headers
-            .get("x-github-api-version-selected")
-            .and_then(|value| value.to_str().ok()),
-        Some("2022-11-28")
-    );
+    assert!(response_headers.get("x-ratelimit-limit").is_none());
+    assert!(response_headers.get("x-ratelimit-resource").is_none());
 }
 
 #[tokio::test]

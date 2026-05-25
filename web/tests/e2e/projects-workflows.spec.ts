@@ -60,8 +60,9 @@ async function openFirstProjectWorkflowSettings(
     seeded.projectsWorkspaceHref.replace(/\/views\/\d+.*/, "/workflows"),
     { waitUntil: "domcontentloaded" },
   );
+  await expect(page.getByText("Project workflows")).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: /Project workflows/i }),
+    page.getByRole("heading", { name: "Editorial table workspace" }),
   ).toBeVisible();
 }
 
@@ -172,9 +173,7 @@ test("Projects workflows support final signed-in automation smoke", async ({
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
-  await expect(
-    page.getByRole("heading", { name: /Project workflows/i }),
-  ).toBeVisible();
+  await expect(page.getByText("Project workflows")).toBeVisible();
   await expectNoDeadControls(page);
   await expectNoHorizontalOverflow(page);
   await page.screenshot({

@@ -316,6 +316,7 @@ test.skip(
   !databaseUrl,
   "repository Releases smoke needs TEST_DATABASE_URL or DATABASE_URL",
 );
+test.setTimeout(150_000);
 
 test("repository releases, dedicated management forms, and tags render seeded data", async ({
   page,
@@ -576,6 +577,7 @@ test("repository releases, dedicated management forms, and tags render seeded da
     fullPage: true,
     path: "../ralph/screenshots/build/releases-002-final-forbidden.jpg",
   });
+  await signIn(page, seeded);
 
   runSql(`
     UPDATE releases

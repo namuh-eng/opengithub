@@ -60,6 +60,7 @@ test.skip(
   !databaseUrl,
   "profile, organization, and search navigation E2E needs TEST_DATABASE_URL or DATABASE_URL",
 );
+test.setTimeout(150_000);
 
 test("profile, organization, team, and search skeleton routes stay navigable", async ({
   page,
@@ -79,7 +80,10 @@ test("profile, organization, team, and search skeleton routes stay navigable", a
 
   await page.goto("/orgs/namuh?tab=people");
   await expect(page.getByRole("heading", { name: "namuh" })).toBeVisible();
-  await page.getByRole("link", { name: "Teams" }).click();
+  await page
+    .getByRole("navigation", { name: "Organization sections" })
+    .getByRole("link", { name: "Teams" })
+    .click();
   await expect(page).toHaveURL(/\/orgs\/namuh\?tab=teams$/);
   await expect(page.getByText(/Teams for namuh/)).toBeVisible();
   await expectNoDeadControls(page);

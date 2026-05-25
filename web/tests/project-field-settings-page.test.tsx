@@ -179,7 +179,9 @@ describe("ProjectFieldSettingsPage", () => {
     );
     expect(screen.getByRole("button", { name: "Add option" })).toBeDisabled();
     expect(screen.getByLabelText("Backlog option name")).toHaveValue("Backlog");
-    expect(screen.getByLabelText("Backlog option color")).toHaveValue("yellow");
+    expect(screen.getByLabelText("Backlog option swatch")).toHaveValue(
+      "yellow",
+    );
   });
 
   it("renders iteration schedules and mutation controls for editable fields", () => {
@@ -674,7 +676,7 @@ describe("ProjectFieldSettingsPage", () => {
     fireEvent.change(screen.getByLabelText("Backlog option name"), {
       target: { value: "Queued" },
     });
-    fireEvent.change(screen.getByLabelText("Backlog option color"), {
+    fireEvent.change(screen.getByLabelText("Backlog option swatch"), {
       target: { value: "blue" },
     });
     fireEvent.change(screen.getByLabelText("Backlog option description"), {

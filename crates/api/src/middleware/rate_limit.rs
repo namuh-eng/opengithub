@@ -23,6 +23,10 @@ pub async fn enforce_rate_limit(
     next: Next,
 ) -> Response {
     let path = req.uri().path().to_owned();
+    if is_unmetered_path(&path) {
+        return next.run(req).await;
+    }
+
     let headers = req.headers().clone();
     let version = api_version(&headers);
     let subject = subject_from_headers(state.db.as_ref(), &state.config, &headers).await;
@@ -63,6 +67,10 @@ pub async fn enforce_rate_limit(
         add_headers(response.headers_mut(), &bucket, &version);
         response
     }
+}
+
+fn is_unmetered_path(path: &str) -> bool {
+    matches!(path, "/" | "/health" | "/ready")
 }
 
 fn add_headers(headers: &mut header::HeaderMap, bucket: &RateLimitBucket, version: &str) {

@@ -15,7 +15,7 @@ function seedNavigation(): SeededNavigation {
   }
 
   const output = execFileSync(
-    "cargo",
+    "./hack/cargo_locked.sh",
     [
       "run",
       "--quiet",
