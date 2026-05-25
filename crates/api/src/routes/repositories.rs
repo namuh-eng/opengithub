@@ -1269,6 +1269,19 @@ fn wiki_history_bounds(query: &WikiHistoryQuery) -> (i64, i64) {
 
 fn map_wiki_repository_error(error: RepositoryError) -> (StatusCode, Json<ErrorEnvelope>) {
     match error {
+        RepositoryError::DiffTooLarge {
+            limit_lines,
+            actual_lines,
+        } => error_response_with_details(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "diff_too_large",
+            "Wiki compare diff is too large to render.".to_owned(),
+            json!({
+                "reason": "diff_too_large",
+                "limit_lines": limit_lines,
+                "actual_lines": actual_lines,
+            }),
+        ),
         RepositoryError::InvalidSecurityPolicy(message) => error_response(
             StatusCode::UNPROCESSABLE_ENTITY,
             "validation_failed",
@@ -5704,6 +5717,19 @@ fn map_repository_error(error: RepositoryError) -> (StatusCode, Json<ErrorEnvelo
                 "path": path,
                 "recoveryHref": recovery_href,
                 "defaultBranchHref": default_branch_href,
+            }),
+        ),
+        RepositoryError::DiffTooLarge {
+            limit_lines,
+            actual_lines,
+        } => error_response_with_details(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "diff_too_large",
+            "Diff is too large to render.".to_owned(),
+            json!({
+                "reason": "diff_too_large",
+                "limit_lines": limit_lines,
+                "actual_lines": actual_lines,
             }),
         ),
         RepositoryError::InvalidVisibility(_)

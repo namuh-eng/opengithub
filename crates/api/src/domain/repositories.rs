@@ -2350,6 +2350,11 @@ pub enum RepositoryError {
     DependencyGraphUnavailable(String),
     #[error("user needs push access to view repository traffic")]
     TrafficAccessDenied,
+    #[error("diff is too large to render")]
+    DiffTooLarge {
+        limit_lines: usize,
+        actual_lines: usize,
+    },
     #[error("invalid commit diff context: {0}")]
     InvalidDiffContext(String),
     #[error("repository branch policy already exists")]

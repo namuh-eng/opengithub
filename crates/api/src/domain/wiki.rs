@@ -889,7 +889,7 @@ pub async fn repository_wiki_compare_for_actor_by_owner_name(
     let head_revision = revision_from_row(&repository, &page_summary.slug, &head_row);
     let base_markdown: String = base_row.get("markdown");
     let head_markdown: String = head_row.get("markdown");
-    let diff = wiki_markdown_diff(&page_summary.path, &base_markdown, &head_markdown);
+    let diff = wiki_markdown_diff(&page_summary.path, &base_markdown, &head_markdown)?;
     if diff.stats.additions == 0 && diff.stats.deletions == 0 {
         return Err(RepositoryError::InvalidSecurityPolicy(
             "Selected wiki revisions have no content changes.".to_owned(),
@@ -1919,15 +1919,21 @@ fn wiki_markdown_diff(
     path: &str,
     old_markdown: &str,
     new_markdown: &str,
-) -> WikiMarkdownDiffResult {
-    let _span = tracing::info_span!(
-        "wiki_markdown_diff",
-        path,
-        old_bytes = old_markdown.len(),
-        new_bytes = new_markdown.len(),
-    )
-    .entered();
+) -> Result<WikiMarkdownDiffResult, RepositoryError> {
     const MAX_DIFF_LINES: usize = 500;
+    const MAX_DIFF_MATRIX_CELLS: usize = 4_000_000;
+    let old_line_count = old_markdown.lines().count();
+    let new_line_count = new_markdown.lines().count();
+    let diff_matrix_cells = old_line_count
+        .checked_mul(new_line_count)
+        .unwrap_or(usize::MAX);
+    if diff_matrix_cells > MAX_DIFF_MATRIX_CELLS {
+        return Err(RepositoryError::DiffTooLarge {
+            limit_lines: MAX_DIFF_MATRIX_CELLS,
+            actual_lines: diff_matrix_cells,
+        });
+    }
+
     let old_lines = old_markdown.lines().collect::<Vec<_>>();
     let new_lines = new_markdown.lines().collect::<Vec<_>>();
     let operations = diff_line_operations(&old_lines, &new_lines);
@@ -1988,7 +1994,7 @@ fn wiki_markdown_diff(
             lines,
         }],
     };
-    WikiMarkdownDiffResult {
+    Ok(WikiMarkdownDiffResult {
         stats: WikiDiffStats {
             additions,
             deletions,
@@ -1996,7 +2002,7 @@ fn wiki_markdown_diff(
             truncated,
         },
         file,
-    }
+    })
 }
 
 enum DiffOperation<'a> {
@@ -2685,4 +2691,29 @@ pub fn wiki_content_sha(markdown: &str) -> String {
     let mut hasher = Sha256::new();
     hasher.update(markdown.as_bytes());
     format!("{:x}", hasher.finalize())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wiki_markdown_diff_rejects_product_of_lines_over_limit() {
+        let old_markdown = "old\n".repeat(2_001);
+        let new_markdown = "new\n".repeat(2_001);
+
+        let error = wiki_markdown_diff("Home.md", &old_markdown, &new_markdown)
+            .expect_err("oversized wiki diff should be rejected before diff allocation");
+
+        match error {
+            RepositoryError::DiffTooLarge {
+                limit_lines,
+                actual_lines,
+            } => {
+                assert_eq!(limit_lines, 4_000_000);
+                assert_eq!(actual_lines, 2_001 * 2_001);
+            }
+            other => panic!("expected DiffTooLarge, got {other:?}"),
+        }
+    }
 }

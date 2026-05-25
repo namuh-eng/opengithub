@@ -471,6 +471,54 @@ async fn repository_wiki_read_contract_returns_pages_markdown_clone_and_states()
         "Wiki compare revisions must be different."
     );
 
+    let large_base_markdown = "base\n".repeat(2_001);
+    let large_head_markdown = "head\n".repeat(2_001);
+    let large_base_revision_id = sqlx::query_scalar::<_, Uuid>(
+        r#"
+        INSERT INTO wiki_page_revisions (
+            page_id, author_user_id, commit_oid, message, markdown, content_sha, created_at
+        )
+        VALUES ($1, $2, $3, 'Large base wiki home', $4, $5, now() - interval '2 hours')
+        RETURNING id
+        "#,
+    )
+    .bind(home_page_id)
+    .bind(owner.id)
+    .bind(format!("wiki{}", Uuid::new_v4().simple()))
+    .bind(&large_base_markdown)
+    .bind(wiki_content_sha(&large_base_markdown))
+    .fetch_one(&pool)
+    .await
+    .expect("large base wiki revision should insert");
+    let large_head_revision_id = sqlx::query_scalar::<_, Uuid>(
+        r#"
+        INSERT INTO wiki_page_revisions (
+            page_id, author_user_id, commit_oid, message, markdown, content_sha, created_at
+        )
+        VALUES ($1, $2, $3, 'Large head wiki home', $4, $5, now() - interval '1 hour')
+        RETURNING id
+        "#,
+    )
+    .bind(home_page_id)
+    .bind(owner.id)
+    .bind(format!("wiki{}", Uuid::new_v4().simple()))
+    .bind(&large_head_markdown)
+    .bind(wiki_content_sha(&large_head_markdown))
+    .fetch_one(&pool)
+    .await
+    .expect("large head wiki revision should insert");
+    let large_compare_uri = format!(
+        "/api/repos/{}/{}/wiki/_compare?base={}&head={}&page=Home",
+        owner_login, public_repo.name, large_base_revision_id, large_head_revision_id
+    );
+    let (large_compare_status, _, large_compare_body) =
+        get_json(app.clone(), &large_compare_uri, Some(&owner_cookie)).await;
+    assert_eq!(large_compare_status, StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(large_compare_body["error"]["code"], "diff_too_large");
+    assert_eq!(large_compare_body["details"]["reason"], "diff_too_large");
+    assert_eq!(large_compare_body["details"]["limit_lines"], 4_000_000);
+    assert_eq!(large_compare_body["details"]["actual_lines"], 2_001 * 2_001);
+
     let nested_missing_uri = format!(
         "/api/repos/{}/{}/wiki/Docs/Unknown%20Page",
         body["repository"]["ownerLogin"].as_str().unwrap(),
