@@ -2720,4 +2720,18 @@ mod tests {
             other => panic!("expected DiffTooLarge, got {other:?}"),
         }
     }
+
+    #[test]
+    fn wiki_markdown_diff_allows_large_single_sided_diff_under_product_limit() {
+        let new_markdown = "new\n".repeat(600);
+
+        let diff = wiki_markdown_diff("Home.md", "", &new_markdown)
+            .expect("single-sided wiki diff should be bounded by render truncation");
+
+        assert!(diff.stats.truncated);
+        assert_eq!(diff.stats.additions, 500);
+        assert_eq!(diff.stats.deletions, 0);
+        assert_eq!(diff.stats.total_lines, 500);
+        assert_eq!(diff.file.hunks[0].lines.len(), 500);
+    }
 }
