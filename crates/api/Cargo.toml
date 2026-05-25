@@ -36,3 +36,11 @@ ammonia.workspace = true
 regex.workspace = true
 dotenvy.workspace = true
 flate2.workspace = true
+
+[dev-dependencies]
+criterion.workspace = true
+
+[[bench]]
+name = "diff_perf"
+harness = false
+

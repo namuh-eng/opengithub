@@ -2236,6 +2236,17 @@ pub async fn pull_request_diff_review_for_viewer(
     actor_user_id: Option<Uuid>,
     query: PullRequestDiffReviewQuery,
 ) -> Result<PullRequestDiffReviewView, CollaborationError> {
+    let _span = tracing::info_span!(
+        "pull_request_diff_review_for_viewer",
+        %repository_id,
+        number,
+        actor_present = actor_user_id.is_some(),
+        page = query.page,
+        page_size = query.page_size,
+        has_filter = query.filter.as_deref().is_some_and(|value| !value.trim().is_empty()),
+        has_commit = query.commit.as_deref().is_some_and(|value| !value.trim().is_empty()),
+    )
+    .entered();
     let view = normalize_diff_view(&query.view)?;
     let whitespace = normalize_diff_whitespace(&query.whitespace)?;
     let page = query.page.max(1);

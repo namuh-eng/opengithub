@@ -12395,6 +12395,15 @@ async fn repository_commit_detail(
     actor_user_id: Uuid,
     sha: &str,
 ) -> Result<RepositoryCommitDetailView, RepositoryError> {
+    let _span = tracing::info_span!(
+        "repository_commit_detail",
+        repository_id = %repository.id,
+        owner = %repository.owner_login,
+        repo = %repository.name,
+        actor_user_id = %actor_user_id,
+        sha_prefix = %sha.chars().take(12).collect::<String>(),
+    )
+    .entered();
     let normalized_sha = sha.trim();
     if normalized_sha.len() < 4 || normalized_sha.contains('/') || normalized_sha.contains('\\') {
         return Err(RepositoryError::NotFound);

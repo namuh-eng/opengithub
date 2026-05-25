@@ -1920,6 +1920,13 @@ fn wiki_markdown_diff(
     old_markdown: &str,
     new_markdown: &str,
 ) -> WikiMarkdownDiffResult {
+    let _span = tracing::info_span!(
+        "wiki_markdown_diff",
+        path,
+        old_bytes = old_markdown.len(),
+        new_bytes = new_markdown.len(),
+    )
+    .entered();
     const MAX_DIFF_LINES: usize = 500;
     let old_lines = old_markdown.lines().collect::<Vec<_>>();
     let new_lines = new_markdown.lines().collect::<Vec<_>>();
