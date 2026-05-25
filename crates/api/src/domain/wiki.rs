@@ -1924,7 +1924,7 @@ fn wiki_markdown_diff(
     path: &str,
     old_markdown: &str,
     new_markdown: &str,
-) -> WikiMarkdownDiffResult {
+) -> Result<WikiMarkdownDiffResult, RepositoryError> {
     const MAX_DIFF_LINES: usize = 500;
     const MAX_DIFF_MATRIX_CELLS: usize = 4_000_000;
     let old_line_count = old_markdown.lines().count();
