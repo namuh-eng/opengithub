@@ -2229,6 +2229,9 @@ pub async fn pull_request_detail_view_for_viewer(
     })
 }
 
+const PULL_REQUEST_DIFF_MAX_FILES: i64 = 200;
+const PULL_REQUEST_DIFF_MAX_VISIBLE_LINES: i64 = 20_000;
+
 #[tracing::instrument(
     skip_all,
     fields(
@@ -2283,6 +2286,40 @@ pub async fn pull_request_diff_review_for_viewer(
     .bind(file_filter.as_deref())
     .fetch_one(pool)
     .await?;
+    if total_files > PULL_REQUEST_DIFF_MAX_FILES {
+        return Err(CollaborationError::DiffTooLarge {
+            limit_files: Some(PULL_REQUEST_DIFF_MAX_FILES),
+            actual_files: Some(total_files),
+            limit_lines: PULL_REQUEST_DIFF_MAX_VISIBLE_LINES,
+            actual_lines: 0,
+            raw_href: Some(format!("{}.diff", pull_request.href)),
+        });
+    }
+
+    let total_visible_lines = sqlx::query_scalar::<_, i64>(
+        r#"
+        SELECT count(*)
+        FROM pull_request_hunk_lines lines
+        JOIN pull_request_file_hunks hunks ON hunks.id = lines.hunk_id
+        JOIN pull_request_files files ON files.id = hunks.pull_request_file_id
+        WHERE files.pull_request_id = $1
+          AND ($2::text IS NULL OR lower(files.path) LIKE $2)
+        "#,
+    )
+    .bind(pull_request.id)
+    .bind(file_filter.as_deref())
+    .fetch_one(pool)
+    .await?;
+    if total_visible_lines > PULL_REQUEST_DIFF_MAX_VISIBLE_LINES {
+        return Err(CollaborationError::DiffTooLarge {
+            limit_files: Some(PULL_REQUEST_DIFF_MAX_FILES),
+            actual_files: Some(total_files),
+            limit_lines: PULL_REQUEST_DIFF_MAX_VISIBLE_LINES,
+            actual_lines: total_visible_lines,
+            raw_href: Some(format!("{}.diff", pull_request.href)),
+        });
+    }
+
     let file_rows = sqlx::query(
         r#"
         SELECT files.id, files.path, files.status, files.additions, files.deletions,

@@ -1012,6 +1012,25 @@ pub(crate) fn map_collaboration_error(
                 }),
             )
         }
+        CollaborationError::DiffTooLarge {
+            limit_files,
+            actual_files,
+            limit_lines,
+            actual_lines,
+            raw_href,
+        } => error_response_with_details(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "diff_too_large",
+            "Diff is too large to render inline.".to_owned(),
+            json!({
+                "reason": "diff_too_large",
+                "limitFiles": limit_files,
+                "actualFiles": actual_files,
+                "limitLines": limit_lines,
+                "actualLines": actual_lines,
+                "rawHref": raw_href,
+            }),
+        ),
         CollaborationError::Sqlx(sqlx::Error::Database(database_error))
             if database_error.is_unique_violation() =>
         {

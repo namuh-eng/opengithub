@@ -2358,14 +2358,6 @@ pub enum RepositoryError {
     },
     #[error("invalid commit diff context: {0}")]
     InvalidDiffContext(String),
-    #[error("diff is too large to render")]
-    DiffTooLarge {
-        limit_files: Option<i64>,
-        actual_files: Option<i64>,
-        limit_lines: i64,
-        actual_lines: i64,
-        raw_href: Option<String>,
-    },
     #[error("repository branch policy already exists")]
     BranchPolicyConflict,
     #[error("repository security policy update conflicted with the current branch")]
@@ -12820,14 +12812,8 @@ async fn repository_commit_detail_files(
     }
     if paths.len() as i64 > COMMIT_DIFF_MAX_FILES {
         return Err(RepositoryError::DiffTooLarge {
-            limit_files: Some(COMMIT_DIFF_MAX_FILES),
-            actual_files: Some(paths.len() as i64),
-            limit_lines: COMMIT_DIFF_MAX_VISIBLE_LINES,
+            limit_lines: COMMIT_DIFF_MAX_VISIBLE_LINES as usize,
             actual_lines: 0,
-            raw_href: Some(format!(
-                "/{}/{}/commit/{}",
-                repository.owner_login, repository.name, commit_oid
-            )),
         });
     }
     let mut total_visible_lines = 0_i64;
@@ -12868,14 +12854,8 @@ async fn repository_commit_detail_files(
             .sum::<i64>();
         if total_visible_lines > COMMIT_DIFF_MAX_VISIBLE_LINES {
             return Err(RepositoryError::DiffTooLarge {
-                limit_files: Some(COMMIT_DIFF_MAX_FILES),
-                actual_files: Some(files.len() as i64 + 1),
-                limit_lines: COMMIT_DIFF_MAX_VISIBLE_LINES,
-                actual_lines: total_visible_lines,
-                raw_href: Some(format!(
-                    "/{}/{}/commit/{}",
-                    repository.owner_login, repository.name, commit_oid
-                )),
+                limit_lines: COMMIT_DIFF_MAX_VISIBLE_LINES as usize,
+                actual_lines: total_visible_lines as usize,
             });
         }
         let anchor = commit_detail_anchor_for_path(&path);
@@ -12972,7 +12952,8 @@ fn commit_detail_hunks_for_file(
     while old_index < old_lines.len() || new_index < new_lines.len() {
         let old_removed = old_index < old_lines.len() && diff.is_removed(old_index as u32);
         let new_added = new_index < new_lines.len() && diff.is_added(new_index as u32);
-        if old_index < old_lines.len() && new_index < new_lines.len() && !old_removed && !new_added {
+        if old_index < old_lines.len() && new_index < new_lines.len() && !old_removed && !new_added
+        {
             lines.push(RepositoryCommitDetailLine {
                 kind: "context".to_owned(),
                 old_line: Some(old_line),
@@ -14502,7 +14483,6 @@ fn repository_file_from_row(row: sqlx::postgres::PgRow) -> RepositoryFile {
     }
 }
 
-
 #[cfg(test)]
 mod diff_correctness_tests {
     use super::*;
@@ -14518,7 +14498,10 @@ mod diff_correctness_tests {
         assert_eq!(additions, 1);
         assert_eq!(deletions, 0);
         assert_eq!(lines.iter().filter(|line| line.kind == "added").count(), 1);
-        assert_eq!(lines.iter().filter(|line| line.kind == "removed").count(), 0);
+        assert_eq!(
+            lines.iter().filter(|line| line.kind == "removed").count(),
+            0
+        );
         assert_eq!(lines[1].kind, "added");
         assert_eq!(lines[1].content, "inserted");
         assert_eq!(lines[2].kind, "context");
@@ -14536,7 +14519,10 @@ mod diff_correctness_tests {
         let lines = &hunks[0].lines;
         assert_eq!(additions, 0);
         assert_eq!(deletions, 1);
-        assert_eq!(lines.iter().filter(|line| line.kind == "removed").count(), 1);
+        assert_eq!(
+            lines.iter().filter(|line| line.kind == "removed").count(),
+            1
+        );
         assert_eq!(lines.iter().filter(|line| line.kind == "added").count(), 0);
         assert_eq!(lines[1].kind, "removed");
         assert_eq!(lines[1].content, "removed");

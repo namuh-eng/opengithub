@@ -7982,6 +7982,14 @@ fn collaboration_to_repository_error(error: super::issues::CollaborationError) -
         super::issues::CollaborationError::InvalidIssueField { message, .. } => {
             RepositoryError::InvalidDependencyGraphQuery(message)
         }
+        super::issues::CollaborationError::DiffTooLarge {
+            limit_lines,
+            actual_lines,
+            ..
+        } => RepositoryError::DiffTooLarge {
+            limit_lines: limit_lines.max(0) as usize,
+            actual_lines: actual_lines.max(0) as usize,
+        },
         super::issues::CollaborationError::Sqlx(error) => RepositoryError::Sqlx(error),
     }
 }
