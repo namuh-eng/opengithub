@@ -2323,27 +2323,33 @@ pub async fn pull_request_diff_review_for_viewer(
             r#"
             SELECT lines.hunk_id, lines.kind, lines.old_line, lines.new_line, lines.content,
                    lines.position,
-                   COALESCE((
-                       SELECT count(*)
-                       FROM pull_request_review_comments comments
-                       WHERE comments.pull_request_file_id = hunks.pull_request_file_id
-                         AND (
-                            comments.state = 'published'
-                            OR (comments.state = 'pending' AND comments.author_user_id = $2)
-                         )
-                         AND (
-                            (lines.new_line IS NOT NULL AND comments.new_line = lines.new_line)
-                            OR (lines.old_line IS NOT NULL AND comments.old_line = lines.old_line)
-                         )
-                   ), 0)::bigint AS comment_count
+                   COALESCE(comment_counts.comment_count, 0)::bigint AS comment_count
             FROM pull_request_hunk_lines lines
             JOIN pull_request_file_hunks hunks ON hunks.id = lines.hunk_id
+            LEFT JOIN (
+                SELECT comments.pull_request_file_id,
+                       COALESCE(comments.new_line, comments.old_line) AS line_key,
+                       COUNT(*) FILTER (
+                           WHERE comments.state = 'published'
+                              OR (comments.state = 'pending' AND comments.author_user_id = $2)
+                       ) AS comment_count
+                FROM pull_request_review_comments comments
+                WHERE comments.pull_request_file_id = ANY($3)
+                  AND (
+                    comments.state = 'published'
+                    OR (comments.state = 'pending' AND comments.author_user_id = $2)
+                  )
+                GROUP BY comments.pull_request_file_id, COALESCE(comments.new_line, comments.old_line)
+            ) comment_counts
+              ON comment_counts.pull_request_file_id = hunks.pull_request_file_id
+             AND comment_counts.line_key = COALESCE(lines.new_line, lines.old_line)
             WHERE lines.hunk_id = ANY($1)
             ORDER BY lines.hunk_id, lines.position
             "#,
         )
         .bind(&hunk_ids)
         .bind(actor_user_id)
+        .bind(&file_ids)
         .fetch_all(pool)
         .await?
     };
@@ -2488,8 +2494,10 @@ pub async fn pull_request_diff_review_for_viewer(
         });
     }
 
-    let commits = pull_request_diff_commits(pool, &pull_request).await?;
-    let pending_review = pull_request_pending_review(pool, pull_request.id, actor_user_id).await?;
+    let (commits, pending_review) = tokio::try_join!(
+        pull_request_diff_commits(pool, &pull_request),
+        pull_request_pending_review(pool, pull_request.id, actor_user_id)
+    )?;
 
     Ok(PullRequestDiffReviewView {
         pull_request,

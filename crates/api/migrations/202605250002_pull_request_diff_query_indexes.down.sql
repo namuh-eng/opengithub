@@ -1,0 +1,2 @@
+DROP INDEX IF EXISTS pull_request_review_comments_published_file_line_idx;
+DROP INDEX IF EXISTS pull_request_review_comments_visible_file_line_idx;
