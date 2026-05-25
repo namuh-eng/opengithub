@@ -182,15 +182,68 @@ function ViewedToggle({
   );
 }
 
-function commentMatchesLine(
-  comment: PullRequestDiffReviewComment,
+type ReviewCommentLookup = Map<string, PullRequestDiffReviewComment[]>;
+
+function commentLookupKey(kind: "new" | "old" | "position", value: number) {
+  return `${kind}:${value}`;
+}
+
+function buildReviewCommentLookup(comments: PullRequestDiffReviewComment[]) {
+  const lookup: ReviewCommentLookup = new Map();
+  const fileComments: PullRequestDiffReviewComment[] = [];
+  const add = (key: string, comment: PullRequestDiffReviewComment) => {
+    const current = lookup.get(key);
+    if (current) {
+      current.push(comment);
+    } else {
+      lookup.set(key, [comment]);
+    }
+  };
+
+  for (const comment of comments) {
+    if (comment.position === null) {
+      fileComments.push(comment);
+    } else {
+      add(commentLookupKey("position", comment.position), comment);
+    }
+    if (comment.newLine !== null) {
+      add(commentLookupKey("new", comment.newLine), comment);
+    }
+    if (comment.oldLine !== null) {
+      add(commentLookupKey("old", comment.oldLine), comment);
+    }
+  }
+
+  return { fileComments, lookup };
+}
+
+function commentsForLine(
+  lookup: ReviewCommentLookup,
   line: PullRequestDiffLine,
 ) {
-  return (
-    (line.newLine !== null && comment.newLine === line.newLine) ||
-    (line.oldLine !== null && comment.oldLine === line.oldLine) ||
-    comment.position === line.position
-  );
+  const matches: PullRequestDiffReviewComment[] = [];
+  const seen = new Set<string>();
+  const append = (key: string) => {
+    for (const comment of lookup.get(key) ?? []) {
+      if (!seen.has(comment.id)) {
+        seen.add(comment.id);
+        matches.push(comment);
+      }
+    }
+  };
+
+  if (line.newLine !== null) {
+    append(commentLookupKey("new", line.newLine));
+  }
+  if (line.oldLine !== null) {
+    append(commentLookupKey("old", line.oldLine));
+  }
+  append(commentLookupKey("position", line.position));
+  return matches;
+}
+
+function diffLineKey(hunkId: string, line: PullRequestDiffLine) {
+  return `${hunkId}:${line.position}:${line.oldLine ?? "x"}:${line.newLine ?? "x"}:${line.kind}`;
 }
 
 function commentSideForLine(line: PullRequestDiffLine) {
@@ -611,9 +664,11 @@ function DiffFile({
       current.filter((comment) => comment.id !== commentId),
     );
   };
-  const fileCommentCount = comments.filter(
-    (comment) => comment.position === null,
-  ).length;
+  const { fileComments, lookup: lineComments } = useMemo(
+    () => buildReviewCommentLookup(comments),
+    [comments],
+  );
+  const fileCommentCount = fileComments.length;
   return (
     <article className="card mb-4 overflow-hidden" id={anchor}>
       <div
@@ -671,11 +726,9 @@ function DiffFile({
                 {hunk.lines.map((line) => (
                   <DiffLine
                     activePath={activePath}
-                    comments={comments.filter((comment) =>
-                      commentMatchesLine(comment, line),
-                    )}
+                    comments={commentsForLine(lineComments, line)}
                     file={file}
-                    key={`${hunk.id}-${line.position}`}
+                    key={diffLineKey(hunk.id, line)}
                     line={line}
                     onDeleteComment={deleteComment}
                     onSaveComment={(comment) =>
@@ -703,9 +756,7 @@ function DiffFile({
           >
             <p className="t-label mb-3">File comments</p>
             <div className="space-y-3">
-              {comments
-                .filter((comment) => comment.position === null)
-                .map((comment) => (
+              {fileComments.map((comment) => (
                   <ReviewCommentThread
                     activePath={activePath}
                     comment={comment}

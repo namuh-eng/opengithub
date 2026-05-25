@@ -37,6 +37,15 @@ function linePrefix(line: RepositoryWikiDiffLine) {
   return " ";
 }
 
+function wikiDiffLineKey(
+  hunkHeader: string,
+  line: RepositoryWikiDiffLine,
+  index: number,
+) {
+  const kindTag = line.kind === "addition" ? "add" : line.kind === "deletion" ? "del" : "ctx";
+  return `${hunkHeader}:${kindTag}:${line.oldNumber ?? "x"}:${line.newNumber ?? "x"}:${index}`;
+}
+
 function CompareReader({ compare }: { compare: RepositoryWikiCompareView }) {
   const router = useRouter();
   const [isReverting, setIsReverting] = useState(false);
@@ -204,10 +213,10 @@ function CompareReader({ compare }: { compare: RepositoryWikiCompareView }) {
                 </div>
                 <table className="w-full border-collapse t-mono-sm">
                   <tbody>
-                    {hunk.lines.map((line) => (
+                    {hunk.lines.map((line, index) => (
                       <tr
                         className={lineClass(line)}
-                        key={`${line.kind}-${line.oldNumber ?? "x"}-${line.newNumber ?? "x"}-${line.content}`}
+                        key={wikiDiffLineKey(hunk.header, line, index)}
                       >
                         <td className="wiki-diff-num">
                           {line.oldNumber ?? ""}

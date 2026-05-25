@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import type React from "react";
-import { useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import { CopyButton } from "@/components/CopyButton";
 import type {
   RepositoryCommitDetailFile,
@@ -152,9 +152,19 @@ function textMatches(value: string, query: string) {
   return value.toLocaleLowerCase().includes(query);
 }
 
+const lowerContentCache = new WeakMap<RepositoryCommitDetailLine, string>();
+
+function lowerLineContent(line: RepositoryCommitDetailLine) {
+  const cached = lowerContentCache.get(line);
+  if (cached !== undefined) return cached;
+  const lowered = line.content.toLocaleLowerCase();
+  lowerContentCache.set(line, lowered);
+  return lowered;
+}
+
 function countLineMatches(line: RepositoryCommitDetailLine, query: string) {
   if (!query) return 0;
-  const haystack = line.content.toLocaleLowerCase();
+  const haystack = lowerLineContent(line);
   let count = 0;
   let index = haystack.indexOf(query);
   while (index >= 0) {
@@ -166,10 +176,9 @@ function countLineMatches(line: RepositoryCommitDetailLine, query: string) {
 
 function searchMatchCount(
   files: RepositoryCommitDetailFile[],
-  searchQuery: string,
+  normalizedQuery: string,
 ) {
-  const normalized = normalizeQuery(searchQuery);
-  if (!normalized) return 0;
+  if (!normalizedQuery) return 0;
   return files.reduce(
     (fileTotal, file) =>
       fileTotal +
@@ -177,7 +186,7 @@ function searchMatchCount(
         (hunkTotal, hunk) =>
           hunkTotal +
           hunk.lines.reduce(
-            (lineTotal, line) => lineTotal + countLineMatches(line, normalized),
+            (lineTotal, line) => lineTotal + countLineMatches(line, normalizedQuery),
             0,
           ),
         0,
@@ -186,19 +195,19 @@ function searchMatchCount(
   );
 }
 
-function HighlightedCode({
+const HighlightedCode = memo(function HighlightedCode({
   content,
-  searchQuery,
+  lowerContent,
+  normalizedQuery,
 }: {
   content: string;
-  searchQuery: string;
+  lowerContent: string;
+  normalizedQuery: string;
 }) {
-  const normalizedQuery = normalizeQuery(searchQuery);
   if (!normalizedQuery) {
     return <>{content}</>;
   }
 
-  const lowerContent = content.toLocaleLowerCase();
   const parts: React.ReactNode[] = [];
   let cursor = 0;
   let matchIndex = lowerContent.indexOf(normalizedQuery);
@@ -229,14 +238,19 @@ function HighlightedCode({
     parts.push(content.slice(cursor));
   }
   return <>{parts}</>;
+});
+
+
+function commitDiffLineKey(hunkId: string, line: RepositoryCommitDetailLine) {
+  return `${hunkId}:${line.position}:${line.oldLine ?? "x"}:${line.newLine ?? "x"}:${line.kind}`;
 }
 
 function DiffLine({
   line,
-  searchQuery,
+  normalizedSearchQuery,
 }: {
   line: RepositoryCommitDetailLine;
-  searchQuery: string;
+  normalizedSearchQuery: string;
 }) {
   return (
     <div
@@ -265,7 +279,11 @@ function DiffLine({
         {linePrefix(line)}
       </span>
       <code className="min-w-0 whitespace-pre px-2 py-1.5">
-        <HighlightedCode content={line.content} searchQuery={searchQuery} />
+        <HighlightedCode
+          content={line.content}
+          lowerContent={lowerLineContent(line)}
+          normalizedQuery={normalizedSearchQuery}
+        />
       </code>
     </div>
   );
@@ -278,7 +296,7 @@ function RepositoryCommitDiffFile({
   hunkLoading,
   isActive,
   onExpandHunk,
-  searchQuery,
+  normalizedSearchQuery,
 }: {
   expandedHunks: Record<string, RepositoryCommitDetailLine[]>;
   file: RepositoryCommitDetailFile;
@@ -289,7 +307,7 @@ function RepositoryCommitDiffFile({
     file: RepositoryCommitDetailFile,
     hunk: RepositoryCommitDetailHunk,
   ) => void;
-  searchQuery: string;
+  normalizedSearchQuery: string;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -422,9 +440,9 @@ function RepositoryCommitDiffFile({
               ) : null}
               {(expandedHunks[hunk.id] ?? hunk.lines).map((line) => (
                 <DiffLine
-                  key={`${hunk.id}-${line.position}`}
+                  key={commitDiffLineKey(hunk.id, line)}
                   line={line}
-                  searchQuery={searchQuery}
+                  normalizedSearchQuery={normalizedSearchQuery}
                 />
               ))}
             </div>
@@ -559,7 +577,11 @@ export function RepositoryCommitDetailPage({
   >({});
   const [hunkLoading, setHunkLoading] = useState<Record<string, boolean>>({});
   const [hunkErrors, setHunkErrors] = useState<Record<string, string>>({});
-  const normalizedFileFilter = normalizeQuery(fileFilter);
+  const normalizedFileFilter = useMemo(() => normalizeQuery(fileFilter), [fileFilter]);
+  const normalizedSearchQuery = useMemo(
+    () => normalizeQuery(searchQuery),
+    [searchQuery],
+  );
   const visibleFiles = useMemo(
     () =>
       normalizedFileFilter
@@ -578,8 +600,8 @@ export function RepositoryCommitDetailPage({
     [detail.fileTree, visibleFilePaths],
   );
   const matchCount = useMemo(
-    () => searchMatchCount(visibleFiles, searchQuery),
-    [searchQuery, visibleFiles],
+    () => searchMatchCount(visibleFiles, normalizedSearchQuery),
+    [normalizedSearchQuery, visibleFiles],
   );
 
   function clearDiffFilters() {
@@ -587,14 +609,14 @@ export function RepositoryCommitDetailPage({
     setSearchQuery("");
   }
 
-  function selectFile(node: RepositoryCommitDetailFileTreeNode) {
+  const selectFile = useCallback((node: RepositoryCommitDetailFileTreeNode) => {
     setActiveFilePath(node.path);
     window.requestAnimationFrame(() => {
       const target = document.getElementById(node.href.replace(/^#/, ""));
       target?.scrollIntoView({ block: "start", behavior: "smooth" });
       target?.focus();
     });
-  }
+  }, []);
 
   async function expandHunk(
     file: RepositoryCommitDetailFile,
@@ -820,7 +842,7 @@ export function RepositoryCommitDetailPage({
                       isActive={file.path === activeFilePath}
                       key={file.path}
                       onExpandHunk={expandHunk}
-                      searchQuery={searchQuery}
+                      normalizedSearchQuery={normalizedSearchQuery}
                     />
                   ))
                 ) : normalizedFileFilter ? (
