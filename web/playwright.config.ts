@@ -57,6 +57,8 @@ export default defineConfig({
       DB_SSL: process.env.DB_SSL ?? "false",
       DATABASE_URL:
         process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL ?? "",
+      OPENGITHUB_DISABLE_CARGO_WATCH: "1",
+      DOCKER_HOST: process.env.DOCKER_HOST ?? "",
     },
   },
 });

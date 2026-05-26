@@ -13,6 +13,7 @@ target-docs*/
 .current-feature.json
 tsconfig.tsbuildinfo
 *.lock
+!Cargo.lock
 .ralph-setup-done
 node_modules/
 .scratch/
@@ -55,3 +56,12 @@ drizzle/
 packages/sdk/dist/
 
 # Language-specific ignores are appended by onboarding (setup-stack.sh)
+
+# Terraform local state/plugins
+**/.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+*.tfvars
+!*.tfvars.example

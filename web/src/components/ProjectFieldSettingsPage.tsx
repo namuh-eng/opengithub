@@ -854,6 +854,7 @@ export function ProjectFieldSettingsPage({
                         <label>
                           <span className="t-label">Color</span>
                           <select
+                            aria-label="Color"
                             className="input"
                             disabled={
                               !canManageSelectedOptions ||
@@ -957,7 +958,7 @@ export function ProjectFieldSettingsPage({
                                 value={draft.name}
                               />
                               <select
-                                aria-label={`${option.name} option color`}
+                                aria-label={`${option.name} option swatch`}
                                 className="input"
                                 disabled={
                                   !canManageSelectedOptions ||

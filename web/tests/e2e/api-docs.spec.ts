@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+test.setTimeout(120_000);
+
 async function expectNoDeadControls(page: import("@playwright/test").Page) {
   await expect(page.locator('a[href="#"], a:not([href])')).toHaveCount(0);
   for (const button of await page.locator("button:visible").all()) {

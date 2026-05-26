@@ -1956,14 +1956,14 @@ fn scoped_search_suggestions(query: &str, scope: &str) -> Vec<SearchSuggestionIt
     let encoded = percent_encode_query(query);
     [
         (
-            "all",
-            "All opengithub",
-            "Search across every repository you can read",
-        ),
-        (
             "repositories",
             "Repositories",
             "Search repository names and descriptions",
+        ),
+        (
+            "all",
+            "All opengithub",
+            "Search across every repository you can read",
         ),
         (
             "code",

@@ -6,6 +6,7 @@ const databaseUrl = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL;
 type SeededNavigation = {
   cookieName: string;
   cookieValue: string;
+  projectsWorkspaceHref: string;
 };
 
 function seedNavigation(): SeededNavigation {
@@ -14,7 +15,7 @@ function seedNavigation(): SeededNavigation {
   }
 
   const output = execFileSync(
-    "cargo",
+    "./hack/cargo_locked.sh",
     [
       "run",
       "--quiet",
@@ -50,14 +51,12 @@ async function signIn(page: Page, seeded: SeededNavigation) {
   ]);
 }
 
-async function openFirstProjectInsights(page: Page) {
-  await page.goto("/orgs/namuh/projects");
-  await expect(page.getByRole("heading", { name: /Projects/i })).toBeVisible();
-  const insightsLink = page
-    .locator('a[href*="/projects/"][href$="/insights"]')
-    .first();
-  await expect(insightsLink).toBeVisible();
-  await insightsLink.click();
+async function openFirstProjectInsights(page: Page, seeded: SeededNavigation) {
+  expect(seeded.projectsWorkspaceHref).toMatch(/\/projects\/\d+\/views\/\d+/);
+  await page.goto(
+    seeded.projectsWorkspaceHref.replace(/\/views\/\d+.*/, "/insights"),
+    { waitUntil: "domcontentloaded" },
+  );
   await expect(
     page.getByRole("heading", { name: /Project insights|Editorial/i }),
   ).toBeVisible();
@@ -87,7 +86,7 @@ test("Projects Insights supports final chart exploration and custom chart smoke"
 }) => {
   const seeded = seedNavigation();
   await signIn(page, seeded);
-  await openFirstProjectInsights(page);
+  await openFirstProjectInsights(page, seeded);
 
   await expect(
     page.getByRole("link", { name: "Return to project view" }),

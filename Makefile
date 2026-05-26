@@ -25,8 +25,9 @@ endif
 HAS_WEB := $(wildcard web/package.json)
 HAS_CARGO := $(wildcard Cargo.toml)
 CARGO_LOCKED := ./hack/cargo_locked.sh
-REAL_HOME ?= $(shell getent passwd $$(id -u) | cut -d: -f6)
-PLAYWRIGHT_BROWSERS_PATH ?= $(REAL_HOME)/.cache/ms-playwright
+REAL_HOME ?= $(shell if command -v getent >/dev/null 2>&1; then getent passwd $$(id -u) | cut -d: -f6; else printf "%s" "$$HOME"; fi)
+PLAYWRIGHT_BROWSERS_PATH ?= $(shell if [ -d "$(REAL_HOME)/.cache/ms-playwright" ]; then printf "%s" "$(REAL_HOME)/.cache/ms-playwright"; elif [ -d "$(REAL_HOME)/Library/Caches/ms-playwright" ]; then printf "%s" "$(REAL_HOME)/Library/Caches/ms-playwright"; else printf "%s" "$(REAL_HOME)/.cache/ms-playwright"; fi)
+DOCKER_HOST_FOR_TESTS ?= $(shell if [ -n "$$DOCKER_HOST" ]; then printf "%s" "$$DOCKER_HOST"; elif [ -S "$(REAL_HOME)/.docker/run/docker.sock" ]; then printf "unix://%s/.docker/run/docker.sock" "$(REAL_HOME)"; elif [ -S "/run/user/$$(id -u)/podman/podman.sock" ]; then printf "unix:///run/user/%s/podman/podman.sock" "$$(id -u)"; fi)
 
 # Container runtime plumbing. This repo is commonly verified on Ubuntu with
 # rootless Podman exposed through the Docker-compatible API socket; do not rely
@@ -76,7 +77,7 @@ format:
 test: test-header
 	@. ./hack/run_silent.sh && \
 	if [ -n "$(HAS_CARGO)" ]; then \
-	  run_silent "Cargo tests passed" "$(CARGO_LOCKED) test --workspace --all-targets"; \
+	  run_silent "Cargo tests passed" "$(CARGO_LOCKED) test --workspace --all-targets -- --test-threads=1"; \
 	fi && \
 	if [ -n "$(HAS_WEB)" ]; then \
 	  run_silent_with_test_count "Web tests passed" "cd web && npx vitest run" "vitest"; \
@@ -91,7 +92,7 @@ test-e2e:
 	  set -a; [ -f .env.test ] && . ./.env.test; set +a; \
 	  if [ -f .env.test ]; then $(MAKE) -s db-wait-test || true; fi; \
 	  . ./hack/run_silent.sh && \
-	  run_silent_with_test_count "E2E tests passed" "cd web && PLAYWRIGHT_BROWSERS_PATH='$(PLAYWRIGHT_BROWSERS_PATH)' npx playwright test" "playwright"; \
+	  run_silent_with_test_count "E2E tests passed" "cd web && DOCKER_HOST='$(DOCKER_HOST_FOR_TESTS)' PLAYWRIGHT_BROWSERS_PATH='$(PLAYWRIGHT_BROWSERS_PATH)' DASHBOARD_E2E_SKIP_MIGRATIONS=1 npx playwright test" "playwright"; \
 	else \
 	  echo "(skipping e2e — web/ not yet scaffolded)"; \
 	fi
@@ -114,7 +115,7 @@ test-verbose:
 
 # Dev: run API (with hot reload via cargo-watch) and Next.js together
 dev:
-	@if command -v cargo-watch >/dev/null 2>&1; then \
+	@if command -v cargo-watch >/dev/null 2>&1 && [ "$${OPENGITHUB_DISABLE_CARGO_WATCH:-0}" != "1" ]; then \
 	  API_DEV_CMD='CARGO_TARGET_DIR="$${CARGO_TARGET_DIR:-$$PWD/.scratch/cargo-target}" CARGO_BUILD_JOBS="$${CARGO_BUILD_JOBS:-2}" CARGO_INCREMENTAL="$${CARGO_INCREMENTAL:-0}" cargo watch -q -x "run --bin api"'; \
 	else \
 	  API_DEV_CMD='$(CARGO_LOCKED) run --bin api'; \
@@ -126,7 +127,7 @@ dev:
 	fi
 
 api-dev:
-	@if command -v cargo-watch >/dev/null 2>&1; then \
+	@if command -v cargo-watch >/dev/null 2>&1 && [ "$${OPENGITHUB_DISABLE_CARGO_WATCH:-0}" != "1" ]; then \
 	  CARGO_TARGET_DIR="$${CARGO_TARGET_DIR:-$$PWD/.scratch/cargo-target}" CARGO_BUILD_JOBS="$${CARGO_BUILD_JOBS:-2}" CARGO_INCREMENTAL="$${CARGO_INCREMENTAL:-0}" cargo watch -q -x 'run --bin api'; \
 	else \
 	  $(CARGO_LOCKED) run --bin api; \

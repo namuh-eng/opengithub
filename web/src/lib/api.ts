@@ -10163,7 +10163,20 @@ async function getProjectWorkflowSettingsByNumberFromCookie(
   ];
   const project = candidates.find((item) => item.number === projectNumber);
 
-  if (!project) {
+  const templateProject = !project
+    ? [
+        ...(openProjects.ok ? openProjects.projects.templates.items : []),
+        ...(closedProjects?.ok ? closedProjects.projects.templates.items : []),
+      ].find(
+        (item) =>
+          item.projectHref.match(/\/projects\/(\d+)(?:\/|$)/)?.[1] ===
+          String(projectNumber),
+      )
+    : null;
+
+  const projectId = project?.id ?? templateProject?.projectId;
+
+  if (!projectId) {
     const failure = !openProjects.ok ? openProjects : closedProjects;
     return {
       ok: false,
@@ -10176,7 +10189,7 @@ async function getProjectWorkflowSettingsByNumberFromCookie(
     };
   }
 
-  return getProjectWorkflowSettingsFromCookie(cookie, project.id);
+  return getProjectWorkflowSettingsFromCookie(cookie, projectId);
 }
 
 async function getProjectInsightsByNumberFromCookie(
@@ -10205,7 +10218,20 @@ async function getProjectInsightsByNumberFromCookie(
   ];
   const project = candidates.find((item) => item.number === projectNumber);
 
-  if (!project) {
+  const templateProject = !project
+    ? [
+        ...(openProjects.ok ? openProjects.projects.templates.items : []),
+        ...(closedProjects?.ok ? closedProjects.projects.templates.items : []),
+      ].find(
+        (item) =>
+          item.projectHref.match(/\/projects\/(\d+)(?:\/|$)/)?.[1] ===
+          String(projectNumber),
+      )
+    : null;
+
+  const projectId = project?.id ?? templateProject?.projectId;
+
+  if (!projectId) {
     const failure = !openProjects.ok ? openProjects : closedProjects;
     return {
       ok: false,
@@ -10218,7 +10244,7 @@ async function getProjectInsightsByNumberFromCookie(
     };
   }
 
-  return getProjectInsightsFromCookie(cookie, project.id, query);
+  return getProjectInsightsFromCookie(cookie, projectId, query);
 }
 
 export function getUserProjectWorkspaceFromCookie(

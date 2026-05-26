@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev -p 3015",
     "build": "next build",
-    "start": "next start -p 3015",
+    "start": "node scripts/validate-production-env.mjs && HOSTNAME=${HOSTNAME:-0.0.0.0} PORT=${PORT:-3015} node .next/standalone/server.js",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "lint": "biome check .",
@@ -14,7 +14,7 @@
   "dependencies": {
     "highlight.js": "^11.11.1",
     "lowlight": "^3.3.0",
-    "next": "16.2.4",
+    "next": "^16.2.6",
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "react-virtuoso": "^4.18.7"

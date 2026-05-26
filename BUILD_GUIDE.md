@@ -10,12 +10,15 @@ Authoritative stack reference for the build loop. Read this before running any c
 - **Cloud**: AWS — ECS Fargate (Rust API), RDS Postgres, S3, SES, CloudFront, ECR. DNS on Cloudflare (zone `namuh.co`).
 
 ## Auth env contract
-- `APP_URL` / `PUBLIC_APP_URL`: browser-facing Next.js origin, local default `http://localhost:3015`.
-- `API_URL`: Rust API origin used for OAuth callbacks, local default `http://localhost:3016`.
-- `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`: Google OAuth client credentials.
-- `SESSION_SECRET`: signing secret for OAuth state and the later session cookie.
+- Full production contract: `docs/production-runtime-env.md`.
+- `APP_ENV=staging|production` (or `ENVIRONMENT`) enables fail-fast production validation.
+- `APP_URL` / `PUBLIC_APP_URL`: browser-facing Next.js origin, local default `http://localhost:3015`; HTTPS required in staging/production.
+- `API_URL`: Rust API origin used for OAuth callbacks, local default `http://localhost:3016`; HTTPS required in staging/production.
+- `PORT`: Rust API listen port; defaults to `3016`. Web `npm start` uses `PORT`, defaulting to `3015`.
+- `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`: Google OAuth client credentials; required in staging/production.
+- `SESSION_SECRET`: signing secret for OAuth state and the later session cookie; required in staging/production.
 - `SESSION_COOKIE_NAME`: defaults to `__Host-session`.
-- `SESSION_COOKIE_SECURE`: defaults to `false` for localhost and `true` for non-local API URLs.
+- `SESSION_COOKIE_SECURE`: defaults to `false` for localhost and `true` for deployed environments; must be `true` in staging/production.
 
 ## Git transport env contract (git-001)
 - `OPENGITHUB_GIT_STORAGE_DIR`: local bare-repository root for development and tests. Defaults to `${TMPDIR}/opengithub-git-storage`.
@@ -73,7 +76,7 @@ Google OAuth redirect URIs:
 - **Rust API**: `:3016`
 - **Next.js**: `:3015`
 
-The Rust API exposes `GET /` and `GET /health` for sanity. Add new routes under `crates/api/src/routes/`.
+The Rust API exposes `GET /` and lightweight `GET /health` for liveness, plus `GET /ready` for production readiness. `/ready` returns HTTP 200 only when RDS/Postgres is reachable and non-2xx when critical dependencies are unavailable. Next.js exposes public `GET /healthz` without auth. AWS ALB target groups should use `/ready` for the API target group and `/healthz` for the web target group; ECS container health checks should use `/health` for API liveness and `/healthz` for web liveness. The machine-readable contract lives in `deploy/aws/health-checks.json`, and `scripts/deploy.sh` waits on `/ready` and `/healthz` before declaring rollout success.
 
 ## Adding a Rust dependency
 Edit `Cargo.toml` (workspace root) — add the dep to `[workspace.dependencies]` first, then reference it from `crates/api/Cargo.toml` as `dep.workspace = true`. This keeps versions in sync across crates.
@@ -98,3 +101,9 @@ Then update `web/package.json` scripts: `dev`, `build`, `start`, `test`, `test:e
 
 ## Loop runtime
 All ralph loops (inspect, architecture, build, QA) run via `codex exec` — the OpenAI Codex CLI. Prompts in `ralph/*.sh` inline file contents (codex doesn't honor `@filename`). The helper `ralph/lib/inline.sh` provides `inline_files <paths...>`.
+
+## Deployment pipeline
+
+Production and staging ECS rollouts are driven by `.github/workflows/deploy.yml`, which invokes `scripts/deploy.sh`. The deploy action builds `Dockerfile.api` and `Dockerfile.web`, tags both images with the current git SHA, pushes to ECR, runs SQLx migrations before rollout, registers ECS task definitions, updates API/web ECS services, waits for ECS stability, verifies API `/ready` and web `/healthz`, and invalidates CloudFront when `CLOUDFRONT_DISTRIBUTION_ID` is set. Use `DRY_RUN=1` for local/staging command-construction verification without AWS credentials.
+
+Rollback uses `scripts/deploy.sh rollback <environment>` with `ROLLBACK_API_TASK_DEFINITION` and `ROLLBACK_WEB_TASK_DEFINITION` set to the previous known-good ECS task definition ARNs. See `docs/deployment.md` for exact staging deploy and rollback commands.

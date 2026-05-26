@@ -6,6 +6,7 @@ pub mod domain;
 pub mod jobs;
 pub mod middleware;
 pub mod routes;
+pub mod storage;
 
 use axum::{middleware as axum_middleware, routing::get, Json, Router};
 use config::AppConfig;
@@ -34,6 +35,7 @@ pub fn build_app_with_config(db: Option<DbPool>, config: AppConfig) -> Router {
     Router::new()
         .route("/", get(root))
         .route("/health", get(routes::health::health))
+        .route("/ready", get(routes::health::ready))
         .merge(routes::git::router())
         .merge(routes::gists::router())
         .merge(routes::auth::router())
