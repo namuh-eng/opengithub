@@ -96,6 +96,15 @@ async fn callback_persistence_sets_a_signed_cookie_and_me_reads_the_session() {
     assert!(completed.cookie.contains("HttpOnly"));
     assert!(completed.cookie.contains("SameSite=Lax"));
     assert!(completed.cookie.contains("Secure"));
+    assert_eq!(completed.cookies.len(), 2);
+    assert!(completed
+        .cookies
+        .iter()
+        .any(|cookie| cookie.starts_with("__Host-session=")));
+    assert!(completed
+        .cookies
+        .iter()
+        .any(|cookie| cookie.starts_with("og_session=")));
 
     let account = get_oauth_account(&pool, "google", &google_user.sub)
         .await
@@ -142,6 +151,7 @@ async fn logout_revokes_the_current_cookie_and_is_idempotent() {
         .and_then(|value| value.to_str().ok())
         .expect("logout should clear cookie");
     assert!(expired_cookie.contains("Max-Age=0"));
+    assert_eq!(response.headers().get_all(header::SET_COOKIE).iter().count(), 2);
 
     let anonymous = me(State(state.clone()), headers.clone())
         .await

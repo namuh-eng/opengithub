@@ -15,6 +15,7 @@ use crate::{
 type HmacSha256 = Hmac<Sha256>;
 
 const SESSION_TTL_DAYS: i64 = 14;
+const FALLBACK_SESSION_COOKIE_NAME: &str = "og_session";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct IssuedSession {
@@ -118,8 +119,23 @@ pub async fn revoke_from_headers(
 }
 
 pub fn expire_cookie_header(config: &AppConfig) -> String {
+    expire_cookie_header_for_name(&config.session_cookie_name, config)
+}
+
+pub fn expire_cookie_headers(config: &AppConfig) -> Vec<String> {
+    let mut headers = vec![expire_cookie_header(config)];
+    if should_emit_fallback_cookie(config) {
+        headers.push(expire_cookie_header_for_name(
+            FALLBACK_SESSION_COOKIE_NAME,
+            config,
+        ));
+    }
+    headers
+}
+
+fn expire_cookie_header_for_name(name: &str, config: &AppConfig) -> String {
     let mut parts = vec![
-        format!("{}=", config.session_cookie_name),
+        format!("{name}="),
         "Max-Age=0".to_owned(),
         "Path=/".to_owned(),
         "HttpOnly".to_owned(),
@@ -138,15 +154,38 @@ pub fn session_id_from_headers(
     let Some(raw_cookie) = headers.get(COOKIE).and_then(|value| value.to_str().ok()) else {
         return Ok(None);
     };
-    let Some(cookie_value) = raw_cookie
+    let primary_cookie = cookie_value_by_name(raw_cookie, &config.session_cookie_name);
+    match primary_cookie.map(|value| verify_cookie_value(config, value)) {
+        Some(Ok(session_id)) => return Ok(Some(session_id)),
+        Some(Err(primary_error)) => {
+            if let Some(session_id) = fallback_session_id_from_cookie(config, raw_cookie)? {
+                return Ok(Some(session_id));
+            }
+            return Err(primary_error);
+        }
+        None => {}
+    }
+
+    fallback_session_id_from_cookie(config, raw_cookie)
+}
+
+fn fallback_session_id_from_cookie(
+    config: &AppConfig,
+    raw_cookie: &str,
+) -> Result<Option<String>, SessionError> {
+    if config.session_cookie_name == FALLBACK_SESSION_COOKIE_NAME {
+        return Ok(None);
+    }
+    cookie_value_by_name(raw_cookie, FALLBACK_SESSION_COOKIE_NAME)
+        .map(|value| verify_cookie_value(config, value))
+        .transpose()
+}
+
+fn cookie_value_by_name<'a>(raw_cookie: &'a str, cookie_name: &str) -> Option<&'a str> {
+    raw_cookie
         .split(';')
         .filter_map(|part| part.trim().split_once('='))
-        .find_map(|(name, value)| (name == config.session_cookie_name).then_some(value))
-    else {
-        return Ok(None);
-    };
-
-    verify_cookie_value(config, cookie_value).map(Some)
+        .find_map(|(name, value)| (name == cookie_name).then_some(value))
 }
 
 pub fn cookie_value_from_set_cookie(set_cookie: &str) -> Option<&str> {
@@ -162,10 +201,36 @@ pub fn set_cookie_header(
     session_id: &str,
     expires_at: DateTime<Utc>,
 ) -> Result<String, SessionError> {
+    set_cookie_header_for_name(&config.session_cookie_name, config, session_id, expires_at)
+}
+
+pub fn set_cookie_headers(
+    config: &AppConfig,
+    session_id: &str,
+    expires_at: DateTime<Utc>,
+) -> Result<Vec<String>, SessionError> {
+    let mut headers = vec![set_cookie_header(config, session_id, expires_at)?];
+    if should_emit_fallback_cookie(config) {
+        headers.push(set_cookie_header_for_name(
+            FALLBACK_SESSION_COOKIE_NAME,
+            config,
+            session_id,
+            expires_at,
+        )?);
+    }
+    Ok(headers)
+}
+
+fn set_cookie_header_for_name(
+    name: &str,
+    config: &AppConfig,
+    session_id: &str,
+    expires_at: DateTime<Utc>,
+) -> Result<String, SessionError> {
     let value = signed_cookie_value(config, session_id)?;
     let max_age = (expires_at - Utc::now()).num_seconds().max(0);
     let mut parts = vec![
-        format!("{}={value}", config.session_cookie_name),
+        format!("{name}={value}"),
         format!("Max-Age={max_age}"),
         "Path=/".to_owned(),
         "HttpOnly".to_owned(),
@@ -183,6 +248,11 @@ pub fn set_cookie_value(value: String) -> Result<HeaderValue, SessionError> {
 
 fn should_set_secure_cookie(config: &AppConfig) -> bool {
     config.session_cookie_secure || config.session_cookie_name.starts_with("__Host-")
+}
+
+fn should_emit_fallback_cookie(config: &AppConfig) -> bool {
+    config.session_cookie_name.starts_with("__Host-")
+        && config.session_cookie_name != FALLBACK_SESSION_COOKIE_NAME
 }
 
 fn signed_cookie_value(config: &AppConfig, session_id: &str) -> Result<String, SessionError> {

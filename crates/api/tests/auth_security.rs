@@ -183,6 +183,16 @@ fn session_cookie_attributes_follow_local_and_production_security_policy() {
     let production_cookie =
         session::set_cookie_header(&production, "prod-session", expires_at).expect("prod cookie");
     assert!(production_cookie.contains("Secure"));
+
+    let production_cookies =
+        session::set_cookie_headers(&production, "prod-session", expires_at).expect("prod cookies");
+    assert_eq!(production_cookies.len(), 2);
+    assert!(production_cookies
+        .iter()
+        .any(|cookie| cookie.starts_with("__Host-session=")));
+    assert!(production_cookies
+        .iter()
+        .any(|cookie| cookie.starts_with("og_session=")));
 }
 
 #[test]
@@ -199,6 +209,43 @@ fn invalid_session_cookie_gets_generic_error_without_leaking_cookie_value() {
 
     assert_eq!(error.to_string(), "session cookie is malformed");
     assert!(!error.to_string().contains("invalid-cookie"));
+}
+
+#[test]
+fn fallback_session_cookie_is_accepted_when_host_cookie_is_missing_or_stale() {
+    let config = app_config("https://opengithub.namuh.co");
+    let expires_at = Utc::now() + Duration::minutes(30);
+    let cookies =
+        session::set_cookie_headers(&config, "fallback-session", expires_at).expect("cookies");
+    let fallback = cookies
+        .iter()
+        .find(|cookie| cookie.starts_with("og_session="))
+        .expect("fallback cookie should be emitted");
+    let fallback_value =
+        session::cookie_value_from_set_cookie(fallback).expect("fallback cookie value");
+
+    let mut fallback_only = HeaderMap::new();
+    fallback_only.insert(
+        header::COOKIE,
+        HeaderValue::from_str(&format!("og_session={fallback_value}")).expect("cookie header"),
+    );
+    let session_id = session::session_id_from_headers(&config, &fallback_only)
+        .expect("fallback cookie should verify")
+        .expect("fallback cookie should be present");
+    assert_eq!(session_id, "fallback-session");
+
+    let mut stale_primary = HeaderMap::new();
+    stale_primary.insert(
+        header::COOKIE,
+        HeaderValue::from_str(&format!(
+            "__Host-session=stale-or-rejected; og_session={fallback_value}"
+        ))
+        .expect("cookie header"),
+    );
+    let session_id = session::session_id_from_headers(&config, &stale_primary)
+        .expect("fallback should recover from stale primary cookie")
+        .expect("fallback cookie should be present");
+    assert_eq!(session_id, "fallback-session");
 }
 
 #[tokio::test]
