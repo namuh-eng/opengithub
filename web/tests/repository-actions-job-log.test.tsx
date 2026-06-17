@@ -333,7 +333,7 @@ describe("RepositoryActionsJobLogPage", () => {
       ).length,
     ).toBeGreaterThan(0);
     expect(screen.getByText("Type error")).toBeVisible();
-    expect(screen.getByRole("link", { name: "Download log" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Download gzip" })).toHaveAttribute(
       "href",
       "/mona/octo-app/actions/jobs/job-1/logs/download",
     );
@@ -415,13 +415,11 @@ describe("RepositoryActionsJobLogPage", () => {
         }),
       }),
     );
-    expect(await screen.findByText("Saved log options")).toBeVisible();
+    expect((await screen.findAllByText("Saved log options"))[0]).toBeVisible();
     expect(pushMock).toHaveBeenCalledWith(
       "/mona/octo-app/actions/runs/run-1/jobs/job-1?q=error&match=1&timestamps=false&raw=true",
     );
-    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "Log options" }));
+    expect(screen.getByRole("menu")).toBeVisible();
     fireEvent.click(
       screen.getByRole("menuitem", { name: "Copy job permalink" }),
     );
@@ -442,18 +440,28 @@ describe("RepositoryActionsJobLogPage", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Search log" }), {
       target: { value: "cache miss" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Search" }));
-    expect(pushMock).toHaveBeenCalledWith(
-      "/mona/octo-app/actions/runs/run-1/jobs/job-1?q=cache+miss&match=1&timestamps=false",
+    expect(screen.getByRole("textbox", { name: "Search log" })).toHaveValue(
+      "cache miss",
+    );
+    expect(screen.getByRole("button", { name: "Search" })).toHaveAttribute(
+      "value",
+      "1",
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Next result" }));
-    expect(pushMock).toHaveBeenCalledWith(
-      "/mona/octo-app/actions/runs/run-1/jobs/job-1?q=error&match=2&timestamps=false",
+    expect(screen.getByRole("button", { name: "Next result" })).toHaveAttribute(
+      "value",
+      "2",
     );
     expect(
       screen.getByRole("button", { name: "Previous result" }),
     ).toBeDisabled();
+    expect(document.querySelector('input[name="timestamps"]')).toHaveAttribute(
+      "value",
+      "false",
+    );
+    expect(
+      screen.getByRole("button", { name: "Search" }).closest("form"),
+    ).toHaveAttribute("action", "/mona/octo-app/actions/runs/run-1/jobs/job-1");
   });
 
   it("renders highlighted matches and line permalink copy actions", async () => {
@@ -504,7 +512,9 @@ describe("RepositoryActionsJobLogPage", () => {
     expect(
       within(status).getByText("workflow logs are unavailable"),
     ).toBeVisible();
-    expect(screen.getByRole("button", { name: "Download log" })).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Download gzip" }),
+    ).toBeDisabled();
   });
 
   it("shows backend validation errors while preserving the job shell", () => {

@@ -1,8 +1,9 @@
 use axum::{
     body::{to_bytes, Body},
-    http::{header, Method, Request, StatusCode},
+    http::{header, HeaderMap, Method, Request, StatusCode},
 };
 use chrono::{Duration, Utc};
+use flate2::read::GzDecoder;
 use opengithub_api::{
     auth::session,
     config::{AppConfig, AuthConfig},
@@ -21,6 +22,7 @@ use opengithub_api::{
 };
 use serde_json::{json, Value};
 use sqlx::{PgPool, Row};
+use std::io::Read;
 use tower::ServiceExt;
 use url::Url;
 use uuid::Uuid;
@@ -204,6 +206,34 @@ async fn get_text_with_content_type(
         content_type,
         String::from_utf8(bytes.to_vec()).expect("body should be utf8"),
     )
+}
+
+async fn get_bytes_with_headers(
+    app: axum::Router,
+    uri: &str,
+    cookie: Option<&str>,
+) -> (StatusCode, HeaderMap, Vec<u8>) {
+    let mut builder = Request::builder().method(Method::GET).uri(uri);
+    if let Some(cookie) = cookie {
+        builder = builder.header(header::COOKIE, cookie);
+    }
+    let request = builder.body(Body::empty()).expect("request should build");
+    let response = app.oneshot(request).await.expect("request should run");
+    let status = response.status();
+    let headers = response.headers().clone();
+    let bytes = to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("body should read");
+    (status, headers, bytes.to_vec())
+}
+
+fn gunzip_utf8(bytes: &[u8]) -> String {
+    let mut decoder = GzDecoder::new(bytes);
+    let mut output = String::new();
+    decoder
+        .read_to_string(&mut output)
+        .expect("gzip body should decompress");
+    output
 }
 
 async fn seed_run_with_job_logs(
@@ -780,6 +810,28 @@ async fn assigned_runner_appends_finalizes_and_streams_job_logs() {
     assert!(stream_body.contains("event: line"));
     assert!(stream_body.contains("run cargo test"));
     assert!(stream_body.contains("event: cursor"));
+
+    let download_uri = format!(
+        "/api/repos/{}/{}/actions/jobs/{}/logs/download",
+        owner.email, repo_name, job_id
+    );
+    let (download_status, download_headers, download_body) =
+        get_bytes_with_headers(app.clone(), &download_uri, Some(&owner_cookie)).await;
+    assert_eq!(download_status, StatusCode::OK);
+    assert_eq!(
+        download_headers
+            .get(header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok()),
+        Some("application/gzip")
+    );
+    assert!(download_headers
+        .get(header::CONTENT_DISPOSITION)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default()
+        .contains(".log.gz"));
+    let decompressed_download = gunzip_utf8(&download_body);
+    assert!(decompressed_download.contains("boot runner"));
+    assert!(decompressed_download.contains("run cargo test"));
 
     let row = sqlx::query(
         r#"

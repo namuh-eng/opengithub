@@ -129,7 +129,7 @@ test("signed-in job log viewer renders job sidebar, steps, and annotations", asy
     "opengithub workflow log archive",
   );
   await expect(
-    page.getByRole("link", { name: "Download log" }),
+    page.getByRole("link", { name: "Download gzip" }),
   ).toHaveAttribute("href", /\/actions\/jobs\/.*\/logs\/download/);
 
   await expectNoDeadControls(page);

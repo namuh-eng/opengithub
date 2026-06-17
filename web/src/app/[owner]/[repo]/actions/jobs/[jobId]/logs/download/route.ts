@@ -25,14 +25,18 @@ export async function GET(request: Request, { params }: RouteContext) {
   const headers = new Headers();
   headers.set(
     "content-type",
-    response.headers.get("content-type") ?? "text/plain; charset=utf-8",
+    response.headers.get("content-type") ?? "application/gzip",
   );
   const disposition = response.headers.get("content-disposition");
   if (disposition) {
     headers.set("content-disposition", disposition);
   }
+  const encoding = response.headers.get("content-encoding");
+  if (encoding) {
+    headers.set("content-encoding", encoding);
+  }
 
-  return new Response(await response.text(), {
+  return new Response(await response.arrayBuffer(), {
     status: response.status,
     headers,
   });

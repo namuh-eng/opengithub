@@ -248,11 +248,9 @@ export function RepositoryActionsJobLogPage({
     return queryString ? `${jobPath}?${queryString}` : jobPath;
   }
 
-  function goToMatch(nextMatch: number) {
-    if (!detail.search.query || detail.search.totalMatches < 1) {
-      return;
-    }
-    router.push(searchHref(detail.search.query, nextMatch));
+  function navigateTo(href: string) {
+    window.history.pushState(null, "", href);
+    router.push(href);
   }
 
   async function copyPermalink(anchor?: string) {
@@ -300,8 +298,7 @@ export function RepositoryActionsJobLogPage({
         raw: merged.rawLogs,
       });
       setOptionMessage("Saved log options");
-      setOptionsOpen(false);
-      router.push(href);
+      navigateTo(href);
       router.refresh();
     } catch {
       setOptionMessage("Could not save log options");
@@ -477,7 +474,7 @@ export function RepositoryActionsJobLogPage({
                     className="btn primary"
                     href={jobDownloadHref(basePath, detail.job.id)}
                   >
-                    Download log
+                    Download gzip
                   </a>
                 </>
               ) : (
@@ -486,13 +483,13 @@ export function RepositoryActionsJobLogPage({
                     Download run archive
                   </button>
                   <button className="btn primary" disabled type="button">
-                    Download log
+                    Download gzip
                   </button>
                 </>
               )}
             </div>
           </div>
-          {optionMessage ? (
+          {optionMessage && !optionsOpen ? (
             <p className="t-xs" role="status" style={{ color: "var(--ink-3)" }}>
               {optionMessage}
             </p>
@@ -574,29 +571,48 @@ export function RepositoryActionsJobLogPage({
                   <h2 className="t-h2 mt-1">Steps and output</h2>
                 </div>
                 <form
+                  action={jobPath}
                   className="flex flex-wrap items-center gap-2"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    router.push(searchHref(searchText));
-                  }}
+                  method="get"
                 >
                   <div className="input h-9 min-w-[240px]">
                     <span aria-hidden="true">⌕</span>
                     <input
                       aria-label="Search log"
+                      name="q"
                       onChange={(event) => setSearchText(event.target.value)}
                       placeholder="Search log"
                       value={searchText}
                     />
                   </div>
-                  <button className="btn sm" type="submit">
+                  {detail.options.showTimestamps !== true ? (
+                    <input
+                      name="timestamps"
+                      type="hidden"
+                      value={String(detail.options.showTimestamps)}
+                    />
+                  ) : null}
+                  {detail.options.rawLogs ? (
+                    <input
+                      name="raw"
+                      type="hidden"
+                      value={String(detail.options.rawLogs)}
+                    />
+                  ) : null}
+                  <button
+                    className="btn sm"
+                    name="match"
+                    type="submit"
+                    value="1"
+                  >
                     Search
                   </button>
                   <button
                     className="btn sm"
                     disabled={selectedMatch <= 1}
-                    onClick={() => goToMatch(selectedMatch - 1)}
-                    type="button"
+                    name="match"
+                    type="submit"
+                    value={String(Math.max(1, selectedMatch - 1))}
                   >
                     Previous result
                   </button>
@@ -606,8 +622,9 @@ export function RepositoryActionsJobLogPage({
                       selectedMatch < 1 ||
                       selectedMatch >= detail.search.totalMatches
                     }
-                    onClick={() => goToMatch(selectedMatch + 1)}
-                    type="button"
+                    name="match"
+                    type="submit"
+                    value={String(selectedMatch + 1)}
                   >
                     Next result
                   </button>
