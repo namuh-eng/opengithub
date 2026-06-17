@@ -3763,42 +3763,53 @@
       "description": "AI surface \u2014 repository auto-summary card, AI-generated PR summary + suggested r",
       "category": "feature",
       "qa_pass": false,
-      "attempts": 2,
+      "attempts": 4,
       "exhausted": false,
       "sub_phases": {
         "functional": {
           "status": "partial",
-          "notes": "Repository, PR, and release AI UI unit coverage passed; PR inline-comment seed author-only unit coverage passed; focused AI Rust contract compiled and ran but DB-backed assertions self-skipped because no TEST_DATABASE_URL/DATABASE_URL was available. Live no-DB API probes returned safe JSON 503 envelopes with rate-limit headers. make test-e2e timed out in db-wait-test before Playwright started; Ever CLI returned a non-JSON HTML parse error, so signed-session browser QA and live OpenAI provider behavior remain unverified. Final make check && make test passed after the fix."
+          "notes": "Focused React UI coverage passed for repository summary card/regenerate, PR AI tab content/author-only inline seed rendering, and release changelog edit-before-publish form: cd web && npx vitest run tests/repository-code-overview.test.tsx tests/repository-pull-request-detail.test.tsx tests/repository-releases-page.test.tsx (61 passed). Full make test is red due unrelated web unit timeouts in api-docs and repository-code-scanning-alerts-page. Browser E2E is blocked before app tests because Playwright Chromium is unsupported/missing on ubuntu26.04-x64."
         },
         "api_contract": {
-          "status": "partial",
+          "status": "pass",
           "endpoints_tested": [
             "GET /api/ai/repos/:owner/:repo/summary",
             "POST /api/ai/repos/:owner/:repo/summary",
             "GET /api/ai/repos/:owner/:repo/pulls/:number/summary",
+            "POST /api/ai/repos/:owner/:repo/pulls/:number/summary",
             "POST /api/ai/repos/:owner/:repo/releases/changelog"
           ],
-          "notes": "Degraded live curl probes verified application/json database_unavailable envelopes and X-RateLimit/X-GitHub-Api-Version headers for AI endpoints without a DB pool. Focused contract test still self-skips DB-backed repository/user opt-in assertions without TEST_DATABASE_URL/DATABASE_URL, so provider-backed happy paths, private repo opt-in against real rows, and repeated signed rate-limit bucket behavior remain unverified."
+          "notes": "Added and ran DB-backed ai-001 contract coverage: auth required, repository/user/private opt-in, missing OPENAI_API_KEY provider failure, PR cached summary shape with files-of-interest and author-only inline seed, changelog cache hit, and previousTag/targetTag range cache key. Focused command passed: set -a; . ./.env.test; set +a; ./hack/cargo_locked.sh test -p opengithub-api --test api_ai_surfaces_contract -- --nocapture (3 passed)."
         },
         "security": {
           "status": "partial",
           "checks": [
-            "auth_bypass",
-            "input_sanitization",
-            "cors",
-            "data_exposure",
+            "auth_enforced",
             "private_repo_opt_in",
-            "author_only_inline_seed"
+            "user_opt_in",
+            "missing_provider_no_secret_leak",
+            "author_only_inline_seed",
+            "changelog_range",
+            "no_stack_trace_error_envelopes"
           ],
-          "notes": "Fixed a major PR privacy issue: inline-comment seed is now returned only when the authenticated actor is the PR author. Anonymous SQL/XSS-shaped live probes returned generic 503 database_unavailable envelopes without reflecting payloads or leaking stack traces. Hostile-origin OPTIONS returned 405 without Access-Control-Allow-Origin. DB-backed private repository and signed-session curl probes remain blocked by unavailable local test Postgres."
+          "notes": "Changed /api/ai/* routes to require authenticated session/PAT before any repository content can be summarized. Contract tests verify anonymous 401 JSON, provider-missing generic ai_provider_not_configured without key leakage, private repository opt-in gate, and author-only inline-comment seed. Full browser security/E2E remains blocked by Playwright browser install failure."
         },
         "accessibility": {
-          "status": "skip",
-          "violations": [],
-          "notes": "not applicable for this feature category; QA_MODULES included base, api, security, footer only"
+          "status": "blocked",
+          "notes": "AI surface component/unit rendering passed, but required axe/Playwright browser a11y scan could not run because npx playwright install chromium fails with: Playwright does not support chromium on ubuntu26.04-x64."
         }
       },
-      "overall_status": "partial"
+      "overall_status": "partial",
+      "status": "blocked",
+      "latest_evidence": [
+        "make doctor passed after clean postgres-test restart; host TCP localhost:55433 became reachable.",
+        "make check passed (Cargo check, web typecheck, clippy, Biome).",
+        "Cargo portion of make test passed; web vitest full suite failed in unrelated api-docs and repository-code-scanning-alerts-page timeouts (111 files passed, 2 failed).",
+        "Focused AI UI vitest passed: 3 files, 61 tests.",
+        "Focused AI API contract passed: 3 tests.",
+        "make test-e2e failed in auth.setup before app tests: missing Chromium executable; installing with npx playwright install chromium failed because ubuntu26.04-x64 is unsupported."
+      ],
+      "blocker": "Full QA cannot pass: unrelated full web unit timeouts plus Playwright Chromium unsupported on ubuntu26.04-x64 block E2E/a11y."
     },
     {
       "feature_id": "insights-002",

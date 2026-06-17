@@ -23,6 +23,7 @@ use uuid::Uuid;
 static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
 
 async fn database_pool() -> Option<PgPool> {
+    let _ = dotenvy::from_filename(".env.test");
     let database_url = std::env::var("TEST_DATABASE_URL")
         .or_else(|_| std::env::var("DATABASE_URL"))
         .ok()
@@ -250,7 +251,7 @@ async fn repository_ai_summary_respects_repository_and_user_opt_in() {
     let (status, body) = send_json(
         app.clone(),
         &format!("/api/ai/repos/{owner_login}/{public_repo}/summary"),
-        None,
+        Some(&reader_cookie),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
@@ -383,4 +384,192 @@ async fn ai_changelog_uses_previous_and_target_tag_range_for_cache_key() {
         body["output"]["output"],
         "### Added\n- Generated from only the selected tag range."
     );
+}
+
+async fn seed_pull_request(pool: &PgPool, repository_id: Uuid, author_id: Uuid) -> (Uuid, i64) {
+    let issue_id: Uuid = sqlx::query_scalar(
+        r#"
+        INSERT INTO issues (repository_id, number, title, body, state, author_user_id)
+        VALUES ($1, 42, 'Improve AI surfaces', 'body', 'open', $2)
+        RETURNING id
+        "#,
+    )
+    .bind(repository_id)
+    .bind(author_id)
+    .fetch_one(pool)
+    .await
+    .expect("issue should persist");
+    let pull_request_id: Uuid = sqlx::query_scalar(
+        r#"
+        INSERT INTO pull_requests (repository_id, issue_id, number, title, body, author_user_id, head_ref, base_ref, head_repository_id, base_repository_id)
+        VALUES ($1, $2, 42, 'Improve AI surfaces', 'Adds AI summary UI', $3, 'ai', 'main', $1, $1)
+        RETURNING id
+        "#,
+    )
+    .bind(repository_id)
+    .bind(issue_id)
+    .bind(author_id)
+    .fetch_one(pool)
+    .await
+    .expect("pull request should persist");
+    let (commit_id, _) = seed_commit(pool, repository_id, author_id, "Wire PR AI summary", 1).await;
+    sqlx::query("INSERT INTO pull_request_commits (pull_request_id, commit_id, position) VALUES ($1, $2, 0)")
+        .bind(pull_request_id)
+        .bind(commit_id)
+        .execute(pool)
+        .await
+        .expect("pull commit should persist");
+    sqlx::query(
+        r#"
+        INSERT INTO pull_request_files (pull_request_id, path, status, additions, deletions, byte_size)
+        VALUES ($1, 'web/src/components/AiSummary.tsx', 'added', 80, 3, 4096)
+        "#,
+    )
+    .bind(pull_request_id)
+    .execute(pool)
+    .await
+    .expect("pull file should persist");
+    (pull_request_id, 42)
+}
+
+#[tokio::test]
+async fn ai_endpoints_require_auth_and_return_cached_shapes_without_provider() {
+    let Some(pool) = database_pool().await else {
+        panic!("ai-001 contract requires TEST_DATABASE_URL/DATABASE_URL and reachable Postgres");
+    };
+
+    std::env::remove_var("OPENAI_API_KEY");
+    let config = app_config();
+    let owner = create_user(&pool, "ai-shape-owner").await;
+    let owner_login = owner.username.as_deref().unwrap_or(&owner.email);
+    let owner_cookie = cookie_header(&pool, &config, &owner).await;
+    let repo_name = create_repo(&pool, &owner, RepositoryVisibility::Public, true).await;
+    let repository_id = sqlx::query_scalar::<_, Uuid>(
+        "SELECT id FROM repositories WHERE owner_user_id = $1 AND name = $2",
+    )
+    .bind(owner.id)
+    .bind(&repo_name)
+    .fetch_one(&pool)
+    .await
+    .expect("repository should exist");
+
+    let (repo_commit_id, _) = seed_commit(
+        &pool,
+        repository_id,
+        owner.id,
+        "Summarize repository with AI",
+        1,
+    )
+    .await;
+    sqlx::query("INSERT INTO repository_files (repository_id, commit_id, oid, path, content, byte_size) VALUES ($1, $2, '1111111111111111111111111111111111111111', 'README.md', 'AI repo readme', 14)")
+        .bind(repository_id)
+        .bind(repo_commit_id)
+        .execute(&pool)
+        .await
+        .expect("repository file should persist");
+    let repo_context = "Repository: ".to_owned() + owner_login + "/" + &repo_name + "\nDescription: AI surface contract repository\nFiles:\n## README.md\nAI repo readme\nRecent commits:\nSummarize repository with AI";
+    let repo_hash = hash_content(&repo_context);
+    sqlx::query(
+        r#"
+        INSERT INTO ai_outputs (kind, scope_type, scope_id, content_hash, prompt_version, model, output, created_by_user_id)
+        VALUES ('repo_summary', 'repository', $1, $2, 'ai-001-v1', 'gpt-4o-mini', '- Cached repository summary', $3)
+        "#,
+    )
+    .bind(repository_id)
+    .bind(repo_hash)
+    .bind(owner.id)
+    .execute(&pool)
+    .await
+    .expect("repo cache should persist");
+
+    let (pull_request_id, pr_number) = seed_pull_request(&pool, repository_id, owner.id).await;
+    let pr_context = "Title: Improve AI surfaces\nBody: Adds AI summary UI\nBase: main\nHead: ai\nFiles:\n- added web/src/components/AiSummary.tsx +80 -3\nCommits:\nWire PR AI summary";
+    let pr_hash = hash_content(pr_context);
+    sqlx::query(
+        r#"
+        INSERT INTO ai_outputs (kind, scope_type, scope_id, content_hash, prompt_version, model, output, created_by_user_id)
+        VALUES ('pr_summary', 'pull_request', $1, $2, 'ai-001-v1', 'gpt-4o', 'TL;DR cached PR summary', $3)
+        "#,
+    )
+    .bind(pull_request_id)
+    .bind(pr_hash)
+    .bind(owner.id)
+    .execute(&pool)
+    .await
+    .expect("pr cache should persist");
+
+    let (previous_commit_id, _) =
+        seed_commit(&pool, repository_id, owner.id, "Previous release", 4).await;
+    let (target_commit_id, target_oid) =
+        seed_commit(&pool, repository_id, owner.id, "Ship AI changelog", 2).await;
+    seed_release(&pool, repository_id, owner.id, "v1.0.0", previous_commit_id).await;
+    let release_id = seed_release(&pool, repository_id, owner.id, "v1.1.0", target_commit_id).await;
+    let changelog_context = format!("{target_oid} Ship AI changelog");
+    let changelog_hash = hash_content(&format!("{}:{}:{changelog_context}", "v1.0.0", "v1.1.0"));
+    sqlx::query(
+        r#"
+        INSERT INTO ai_outputs (kind, scope_type, scope_id, content_hash, prompt_version, model, output, created_by_user_id)
+        VALUES ('changelog', 'release', $1, $2, 'ai-001-v1', 'gpt-4o', '### Added\n- Cached changelog', $3)
+        "#,
+    )
+    .bind(release_id)
+    .bind(changelog_hash)
+    .bind(owner.id)
+    .execute(&pool)
+    .await
+    .expect("changelog cache should persist");
+
+    let app = opengithub_api::build_app_with_config(Some(pool.clone()), config);
+    let (status, body) = send_json(
+        app.clone(),
+        &format!("/api/ai/repos/{owner_login}/{repo_name}/summary"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(body["error"]["code"], "not_authenticated");
+
+    let (status, body) = send_json(
+        app.clone(),
+        &format!("/api/ai/repos/{owner_login}/{repo_name}/summary"),
+        Some(&owner_cookie),
+    )
+    .await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(body["error"]["code"], "ai_provider_not_configured");
+
+    let (status, body) = post_json(
+        app.clone(),
+        &format!("/api/ai/repos/{owner_login}/{repo_name}/summary"),
+        Some(&owner_cookie),
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(body["error"]["code"], "ai_provider_not_configured");
+
+    let (status, body) = send_json(
+        app.clone(),
+        &format!("/api/ai/repos/{owner_login}/{repo_name}/pulls/{pr_number}/summary"),
+        Some(&owner_cookie),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["output"]["cached"], true);
+    assert_eq!(
+        body["filesOfInterest"][0]["path"],
+        "web/src/components/AiSummary.tsx"
+    );
+    assert!(body["inlineCommentSeed"].as_str().is_some());
+
+    let (status, body) = post_json(
+        app,
+        &format!("/api/ai/repos/{owner_login}/{repo_name}/releases/changelog"),
+        Some(&owner_cookie),
+        json!({ "previousTag": "v1.0.0", "targetTag": "v1.1.0" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["output"]["cached"], true);
+    assert_eq!(body["output"]["output"], "### Added\\n- Cached changelog");
 }

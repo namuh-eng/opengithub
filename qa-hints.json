@@ -8068,16 +8068,16 @@
   {
     "feature_id": "ai-001",
     "tests_written": [
+      "DB-backed AI API contract for auth, opt-in, cache hit/miss/provider-missing, PR summary, changelog tag range",
       "repository AI summary card renders cached output and regenerate POST action",
-      "pull request AI brief renders TL;DR, files of interest, suggested reviewers, and regenerate POST action",
-      "release detail renders AI changelog output and generate changelog POST action",
-      "API docs list repository summary, PR summary, and release changelog AI endpoints"
+      "pull request AI brief renders TL;DR, files of interest, suggested reviewers, author-only inline seed, and regenerate POST action",
+      "release detail renders AI changelog output and generate changelog POST action"
     ],
     "needs_deeper_qa": [
-      "Live OpenAI provider behavior with OPENAI_API_KEY, prompt quality, and provider failure handling",
-      "Private repository opt-in enforcement against real private repositories and user AI setting toggles",
-      "Rate-limit bucket behavior for repeated AI generation under real signed sessions",
-      "Full signed-session E2E after local TEST_DATABASE_URL credentials are healthy"
+      "Run full make test after unrelated api-docs and repository-code-scanning-alerts-page vitest timeouts are fixed or deflaked",
+      "Run Playwright E2E and axe/a11y scans once a supported Chromium browser is available for ubuntu26.04-x64 or the runner OS is supported",
+      "Live OpenAI provider behavior with a real OPENAI_API_KEY and prompt quality review",
+      "Repeated signed-session rate-limit exhaustion probe through a browser/API scenario"
     ]
   },
   {

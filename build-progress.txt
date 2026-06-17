@@ -10786,3 +10786,9 @@ Blockers: full make test Cargo passed but broad web Vitest still has unrelated u
 Status: QA PASS. Fresh controller recovery accepted for Network/Forks and ready for main merge.
 Evidence: make doctor healthy; make check passed; DB-backed package_detail_contract 4/4, projects_list_contract 1/1, and repository_network_contract 1/1 passed against localhost:55433; focused Network/Forks/API docs Vitest passed 9/9; focused system-Chrome repository-network Playwright passed setup + flow 2/2 in 21.0s.
 Fixes accepted: package settings camelCase serde IDs, project copy FOR UPDATE OF projects + workflow_key clone + org membership/base-role guard, corrected projects default-open expectation, repository_network_contract rate-limit identity isolation, and repository-network E2E now uses shared auth plus container-backed psql fallback instead of host psql.
+
+2026-05-24 - ai-001 QA/fix final lane
+- make doctor passed after restarting postgres-test; host localhost:55433 became reachable.
+- Fixed /api/ai/* routes to require authenticated users before AI content/cache access, aligning per-user settings/rate-limit/privacy requirements.
+- Added DB-backed ai-001 contract coverage for auth, opt-in, provider-missing, cache hit/miss, PR files/reviewers/inline seed, and changelog previousTag/targetTag cache key. Focused AI API tests passed (3/3).
+- Focused AI UI unit tests passed (3 files, 61 tests). make check passed. make test remains red from unrelated web unit timeouts; make test-e2e is blocked by missing/unsupported Playwright Chromium on ubuntu26.04-x64, so ai-001 qa_pass remains false.
