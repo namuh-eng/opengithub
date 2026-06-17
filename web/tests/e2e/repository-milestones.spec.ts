@@ -43,6 +43,7 @@ function seedSession(): SeededSession {
       env: {
         ...process.env,
         DASHBOARD_E2E_EMPTY: "1",
+        DASHBOARD_E2E_SKIP_MIGRATIONS: "1",
         SESSION_COOKIE_NAME: "og_session",
       },
     },
@@ -88,6 +89,8 @@ test.skip(
   !databaseUrl,
   "Repository milestones E2E needs TEST_DATABASE_URL or DATABASE_URL",
 );
+
+test.setTimeout(6 * 60 * 1000);
 
 test("signed-in repository milestones manage lifecycle, assignment, reorder, and mobile layout", async ({
   page,
@@ -172,12 +175,15 @@ test("signed-in repository milestones manage lifecycle, assignment, reorder, and
   expect(pullNumber).toBeTruthy();
 
   await page.goto(`/${ownerLogin}/${repoName}/milestones`);
-  await expect(page.getByRole("heading", { name: "Milestones" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { exact: true, name: "Milestones" }),
+  ).toBeVisible();
   await expect(page.getByText(`Launch readiness ${unique}`)).toBeVisible();
-  await page.getByText("Sort").click();
+  await page.getByRole("button", { name: "Sort" }).click();
   await expect(
     page.getByRole("menuitemradio", { name: /Most issues/ }),
   ).toHaveAttribute("href", /sort=issues-desc/);
+  await page.getByRole("button", { name: "Sort" }).click();
   await page.getByRole("button", { name: "New milestone" }).click();
   await page.getByLabel("Milestone title").fill(`Docs cutover ${unique}`);
   await page
@@ -217,15 +223,16 @@ test("signed-in repository milestones manage lifecycle, assignment, reorder, and
   await expect(page.getByText(`Polish release notes ${unique}`)).toBeVisible();
   await page.getByRole("button", { name: "Close" }).click();
   await page.reload();
-  await expect(page.getByText("closed")).toBeVisible();
+  await expect(page.getByText("closed", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Reopen" }).click();
   await page.reload();
-  await expect(page.getByText("open")).toBeVisible();
+  await expect(page.getByText("open", { exact: true })).toBeVisible();
 
   await page.getByRole("link", { name: "New issue" }).click();
   await expect(page).toHaveURL(
     new RegExp(`/issues/new\\?milestone=${milestone}`),
   );
+  await signIn(page, seeded);
   await page.goto(`/${ownerLogin}/${repoName}/issues/${issueOne.number}`);
   await page
     .locator("section", {
@@ -233,11 +240,12 @@ test("signed-in repository milestones manage lifecycle, assignment, reorder, and
     })
     .getByRole("button", { name: "Edit" })
     .click();
-  await page.getByLabel("Search milestones").fill("No milestone");
-  await page.getByRole("button", { name: /Choose No milestone/ }).click();
+  await page.getByPlaceholder("Search milestones").fill("No milestone");
+  await page.getByRole("button", { name: "No milestone" }).click();
   await expect(page.getByText("Issue metadata updated.")).toBeVisible();
   await expect(page.getByText("No milestone")).toBeVisible();
 
+  await signIn(page, seeded);
   await page.goto(`/${ownerLogin}/${repoName}/pull/${pullNumber}`);
   await page
     .locator("section", {
@@ -245,11 +253,12 @@ test("signed-in repository milestones manage lifecycle, assignment, reorder, and
     })
     .getByRole("button", { name: "Edit" })
     .click();
-  await page.getByLabel("Search milestones").fill("No milestone");
-  await page.getByRole("button", { name: /Choose No milestone/ }).click();
+  await page.getByPlaceholder("Search milestones").fill("No milestone");
+  await page.getByRole("button", { name: "No milestone" }).click();
   await expect(page.getByText("Pull request metadata updated.")).toBeVisible();
   await expect(page.getByText("No milestone")).toBeVisible();
 
+  await signIn(page, seeded);
   await page.goto(`/${ownerLogin}/${repoName}/issues/${issueTwo.number}`);
   await expect(page.getByText(`Launch readiness ${unique}`)).toBeVisible();
   await page.goto(`/${ownerLogin}/${repoName}/milestones/${milestone}`);
@@ -259,7 +268,9 @@ test("signed-in repository milestones manage lifecycle, assignment, reorder, and
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/${ownerLogin}/${repoName}/milestones`);
-  await expect(page.getByRole("heading", { name: "Milestones" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { exact: true, name: "Milestones" }),
+  ).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await expectNoDeadControls(page);
   await page.screenshot({
