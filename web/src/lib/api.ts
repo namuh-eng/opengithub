@@ -9950,34 +9950,76 @@ export async function updateProjectWorkflowFromCookie(
   return payload as ProjectWorkflowSettings;
 }
 
+async function findProjectByNumberFromCookie(
+  cookie: string | null | undefined,
+  listPath: string,
+  projectNumber: number,
+): Promise<
+  | { ok: true; project: { id: string } }
+  | { ok: false; failure: ProjectListFetchResult | null }
+> {
+  let firstFailure: ProjectListFetchResult | null = null;
+  for (const state of ["open", "closed"] as const) {
+    let page = 1;
+    let total = Number.POSITIVE_INFINITY;
+    while ((page - 1) * 100 < total) {
+      const result = await getProjectListFromCookie(cookie, listPath, {
+        state,
+        page,
+        pageSize: 100,
+      });
+      if (!result.ok) {
+        firstFailure ??= result;
+        break;
+      }
+      const project = result.projects.items.find(
+        (item) => item.number === projectNumber,
+      );
+      if (project) return { ok: true, project };
+      total = result.projects.total;
+      if (result.projects.items.length === 0) break;
+      page += 1;
+    }
+  }
+
+  let templatePage = 1;
+  let templateTotal = Number.POSITIVE_INFINITY;
+  while ((templatePage - 1) * 100 < templateTotal) {
+    const result = await getProjectListFromCookie(cookie, listPath, {
+      tab: "templates",
+      page: templatePage,
+      pageSize: 100,
+    });
+    if (!result.ok) {
+      firstFailure ??= result;
+      break;
+    }
+    const template = result.projects.templates.items.find((item) => {
+      const match = item.projectHref.match(/\/projects\/(\d+)(?:\/|$)/);
+      return match?.[1] === String(projectNumber);
+    });
+    if (template) return { ok: true, project: { id: template.projectId } };
+    templateTotal = result.projects.templates.total;
+    if (result.projects.templates.items.length === 0) break;
+    templatePage += 1;
+  }
+
+  return { ok: false, failure: firstFailure };
+}
+
 async function getProjectWorkspaceByNumberFromCookie(
   cookie: string | null | undefined,
   listPath: string,
   projectNumber: number,
   query: ProjectWorkspaceQuery = {},
 ): Promise<ProjectWorkspaceFetchResult> {
-  const openProjects = await getProjectListFromCookie(cookie, listPath, {
-    state: "open",
-    pageSize: 100,
-  });
-  const closedProjects =
-    openProjects.ok &&
-    openProjects.projects.items.some(
-      (project) => project.number === projectNumber,
-    )
-      ? null
-      : await getProjectListFromCookie(cookie, listPath, {
-          state: "closed",
-          pageSize: 100,
-        });
-  const candidates = [
-    ...(openProjects.ok ? openProjects.projects.items : []),
-    ...(closedProjects?.ok ? closedProjects.projects.items : []),
-  ];
-  const project = candidates.find((item) => item.number === projectNumber);
-
-  if (!project) {
-    const failure = !openProjects.ok ? openProjects : closedProjects;
+  const resolvedProject = await findProjectByNumberFromCookie(
+    cookie,
+    listPath,
+    projectNumber,
+  );
+  if (!resolvedProject.ok) {
+    const failure = resolvedProject.failure;
     return {
       ok: false,
       status: failure && !failure.ok ? failure.status : 404,
@@ -9988,6 +10030,7 @@ async function getProjectWorkspaceByNumberFromCookie(
           : "Project workspace could not be found.",
     };
   }
+  const project = resolvedProject.project;
 
   return getProjectWorkspaceFromCookie(cookie, project.id, query);
 }
@@ -9997,28 +10040,13 @@ async function getProjectFieldSettingsByNumberFromCookie(
   listPath: string,
   projectNumber: number,
 ): Promise<ProjectFieldSettingsFetchResult> {
-  const openProjects = await getProjectListFromCookie(cookie, listPath, {
-    state: "open",
-    pageSize: 100,
-  });
-  const closedProjects =
-    openProjects.ok &&
-    openProjects.projects.items.some(
-      (project) => project.number === projectNumber,
-    )
-      ? null
-      : await getProjectListFromCookie(cookie, listPath, {
-          state: "closed",
-          pageSize: 100,
-        });
-  const candidates = [
-    ...(openProjects.ok ? openProjects.projects.items : []),
-    ...(closedProjects?.ok ? closedProjects.projects.items : []),
-  ];
-  const project = candidates.find((item) => item.number === projectNumber);
-
-  if (!project) {
-    const failure = !openProjects.ok ? openProjects : closedProjects;
+  const resolvedProject = await findProjectByNumberFromCookie(
+    cookie,
+    listPath,
+    projectNumber,
+  );
+  if (!resolvedProject.ok) {
+    const failure = resolvedProject.failure;
     return {
       ok: false,
       status: failure && !failure.ok ? failure.status : 404,
@@ -10029,6 +10057,7 @@ async function getProjectFieldSettingsByNumberFromCookie(
           : "Project field settings could not be found.",
     };
   }
+  const project = resolvedProject.project;
 
   return getProjectFieldSettingsFromCookie(cookie, project.id);
 }
@@ -10038,28 +10067,13 @@ async function getProjectSettingsByNumberFromCookie(
   listPath: string,
   projectNumber: number,
 ): Promise<ProjectSettingsFetchResult> {
-  const openProjects = await getProjectListFromCookie(cookie, listPath, {
-    state: "open",
-    pageSize: 100,
-  });
-  const closedProjects =
-    openProjects.ok &&
-    openProjects.projects.items.some(
-      (project) => project.number === projectNumber,
-    )
-      ? null
-      : await getProjectListFromCookie(cookie, listPath, {
-          state: "closed",
-          pageSize: 100,
-        });
-  const candidates = [
-    ...(openProjects.ok ? openProjects.projects.items : []),
-    ...(closedProjects?.ok ? closedProjects.projects.items : []),
-  ];
-  const project = candidates.find((item) => item.number === projectNumber);
-
-  if (!project) {
-    const failure = !openProjects.ok ? openProjects : closedProjects;
+  const resolvedProject = await findProjectByNumberFromCookie(
+    cookie,
+    listPath,
+    projectNumber,
+  );
+  if (!resolvedProject.ok) {
+    const failure = resolvedProject.failure;
     return {
       ok: false,
       status: failure && !failure.ok ? failure.status : 404,
@@ -10070,6 +10084,7 @@ async function getProjectSettingsByNumberFromCookie(
           : "Project settings could not be found.",
     };
   }
+  const project = resolvedProject.project;
 
   return getProjectSettingsFromCookie(cookie, project.id);
 }

@@ -1607,12 +1607,17 @@ pub async fn copy_project_for_actor(
     let owner: String = source
         .try_get::<Option<String>, _>("owner_login")?
         .unwrap_or_else(|| "unknown".to_owned());
+    let project_href = if owner_organization_id.is_some() {
+        format!("/orgs/{owner}/projects/{next_number}")
+    } else {
+        format!("/{owner}/projects/{next_number}")
+    };
     Ok(CopiedProject {
         id: new_project_id,
         number: next_number,
         title,
-        href: format!("/{owner}/projects/{next_number}"),
-        workspace_href: format!("/{owner}/projects/{next_number}/views/1"),
+        href: project_href.clone(),
+        workspace_href: format!("{project_href}/views/1"),
         owner,
         copied_views,
         copied_fields,

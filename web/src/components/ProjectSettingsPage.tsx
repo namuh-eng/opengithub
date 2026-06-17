@@ -135,6 +135,12 @@ export function ProjectSettingsPage({
   const canPublishStatus =
     settings.viewerPermissions.canPublishStatus &&
     settings.dangerState.state === "open";
+  const canLinkRepositories =
+    settings.viewerPermissions.canLinkRepositories &&
+    settings.dangerState.state === "open";
+  const canManageTemplate =
+    settings.viewerPermissions.canManageTemplate &&
+    settings.dangerState.state === "open";
   const latestStatus = settings.statusUpdates[0] ?? null;
   const visibilityReason =
     settings.policy.visibilityLockedReason ??
@@ -149,7 +155,7 @@ export function ProjectSettingsPage({
     { key: "access", label: "Access", disabled: false },
     { key: "fields", label: "Fields", disabled: false },
     { key: "workflows", label: "Workflows", disabled: false },
-    { key: "templates", label: "Templates", disabled: true },
+    { key: "templates", label: "Templates", disabled: false },
     { key: "danger", label: "Danger Zone", disabled: false },
   ];
 
@@ -699,7 +705,7 @@ export function ProjectSettingsPage({
 
             <section className="card" style={{ padding: 18 }}>
               <div className="t-label">Repositories</div>
-              {canEditGeneral ? (
+              {canLinkRepositories ? (
                 <form
                   onSubmit={handleRepositoryLink}
                   style={{
@@ -753,7 +759,7 @@ export function ProjectSettingsPage({
                       {repository.isDefault ? (
                         <span className="chip active">Default</span>
                       ) : null}
-                      {canEditGeneral && !repository.isDefault ? (
+                      {canLinkRepositories && !repository.isDefault ? (
                         <button
                           className="btn ghost sm"
                           disabled={
@@ -844,7 +850,7 @@ export function ProjectSettingsPage({
               >
                 <input
                   defaultChecked={settings.template.isTemplate}
-                  disabled={!settings.viewerPermissions.canManageTemplate}
+                  disabled={!canManageTemplate}
                   name="isTemplate"
                   type="checkbox"
                 />
@@ -859,7 +865,7 @@ export function ProjectSettingsPage({
                   defaultValue={
                     settings.template.title ?? settings.general.title
                   }
-                  disabled={!settings.viewerPermissions.canManageTemplate}
+                  disabled={!canManageTemplate}
                   id="template-title"
                   name="templateTitle"
                   style={{ display: "block", marginTop: 8, width: "100%" }}
@@ -872,7 +878,7 @@ export function ProjectSettingsPage({
                 <textarea
                   className="input"
                   defaultValue={settings.template.description ?? ""}
-                  disabled={!settings.viewerPermissions.canManageTemplate}
+                  disabled={!canManageTemplate}
                   id="template-description"
                   name="templateDescription"
                   rows={3}
@@ -890,7 +896,7 @@ export function ProjectSettingsPage({
               >
                 <input
                   defaultChecked={settings.template.isPublic}
-                  disabled={!settings.viewerPermissions.canManageTemplate}
+                  disabled={!canManageTemplate}
                   name="isPublic"
                   type="checkbox"
                 />
@@ -898,10 +904,7 @@ export function ProjectSettingsPage({
               </label>
               <button
                 className="btn primary"
-                disabled={
-                  !settings.viewerPermissions.canManageTemplate ||
-                  pendingAction === "template"
-                }
+                disabled={!canManageTemplate || pendingAction === "template"}
                 style={{ marginTop: 14 }}
                 type="submit"
               >

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ProjectAccessSettingsPage } from "@/components/ProjectAccessSettingsPage";
 import { ProjectDangerZonePage } from "@/components/ProjectDangerZonePage";
 import { ProjectSettingsPage } from "@/components/ProjectSettingsPage";
+import { ProjectTemplateSettingsPage } from "@/components/ProjectTemplateSettingsPage";
 import type { ProjectSettings } from "@/lib/api";
 
 const mockRouterPush = vi.hoisted(() => vi.fn());
@@ -172,7 +173,10 @@ describe("ProjectSettingsPage", () => {
       "href",
       "/orgs/namuh/projects/12/settings/access",
     );
-    expect(screen.getByRole("button", { name: "Templates" })).toBeDisabled();
+    expect(screen.getByRole("link", { name: "Templates" })).toHaveAttribute(
+      "href",
+      "/orgs/namuh/projects/12/settings/templates",
+    );
     expect(screen.getByRole("link", { name: "Danger Zone" })).toHaveAttribute(
       "href",
       "/orgs/namuh/projects/12/settings/danger",
@@ -405,6 +409,62 @@ describe("ProjectSettingsPage", () => {
         }),
       ),
     );
+  });
+
+  it("renders standalone template settings and saves copy-source information", async () => {
+    const fetchMock = vi.spyOn(global, "fetch").mockResolvedValue({
+      ok: true,
+      json: async () =>
+        settings({
+          template: {
+            ...settings().template,
+            title: "Updated launch template",
+            description: "Copy with launch defaults.",
+          },
+        }),
+    } as Response);
+
+    render(
+      <ProjectTemplateSettingsPage
+        owner="namuh"
+        scope="organization"
+        settings={settings()}
+      />,
+    );
+
+    expect(screen.getByRole("link", { name: "General" })).toHaveAttribute(
+      "href",
+      "/orgs/namuh/projects/12/settings",
+    );
+    expect(screen.getByText("Reusable project template")).toBeVisible();
+    expect(
+      screen.getByLabelText("Set this project as a template"),
+    ).toBeChecked();
+    expect(screen.getByLabelText("Template title")).toHaveValue(
+      "Launch template",
+    );
+    expect(
+      screen.getByText(/Copies start from this project's current fields/),
+    ).toBeVisible();
+
+    fireEvent.change(screen.getByLabelText("Template title"), {
+      target: { value: "Updated launch template" },
+    });
+    fireEvent.change(screen.getByLabelText("Copy-source information"), {
+      target: { value: "Copy with launch defaults." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save template" }));
+
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/projects/project-1/template",
+        expect.objectContaining({
+          body: expect.stringContaining("Updated launch template"),
+          method: "PATCH",
+        }),
+      ),
+    );
+    expect(await screen.findByText("Template settings saved.")).toBeVisible();
   });
 
   it("renders access settings and submits user, team, role, and remove mutations", async () => {

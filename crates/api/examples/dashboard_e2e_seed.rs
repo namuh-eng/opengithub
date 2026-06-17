@@ -905,6 +905,11 @@ async fn seed_projects_workspace_fixture(
                       short_description = EXCLUDED.short_description,
                       visibility = EXCLUDED.visibility,
                       default_repository_id = EXCLUDED.default_repository_id,
+                      state = 'open',
+                      closed_at = NULL,
+                      closed_by_user_id = NULL,
+                      deleted_at = NULL,
+                      deleted_by_user_id = NULL,
                       updated_at = now()
         RETURNING id
         "#,
