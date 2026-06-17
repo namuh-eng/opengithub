@@ -336,6 +336,57 @@ async fn repository_tree_contract_resolves_branches_tags_and_recovery_links() {
     assert_eq!(finder_page_body["total"], 105);
     assert_eq!(finder_page_body["items"][0]["path"], "docs/example-040.md");
 
+
+    let (find_status, find_body) = send_json(
+        app.clone(),
+        &format!("{base}/find?ref={encoded_feature}&q=guide"),
+        Some(&owner_cookie),
+    )
+    .await;
+    assert_eq!(find_status, StatusCode::OK);
+    assert_eq!(find_body["resolvedRef"]["shortName"], "feature/tree-nav");
+    assert_eq!(find_body["page"], 1);
+    assert_eq!(find_body["pageSize"], 10000);
+    assert_eq!(find_body["total"], 107);
+    assert!(find_body["items"]
+        .as_array()
+        .expect("find items should be an array")
+        .iter()
+        .any(|item| item["path"] == "docs/guide.md"));
+    assert_eq!(
+        find_body["items"]
+            .as_array()
+            .expect("find items should be an array")
+            .len(),
+        107,
+        "/find should return the full cached path list for client-side fuzzy scoring"
+    );
+
+    let cached_paths: serde_json::Value = sqlx::query_scalar(
+        "SELECT paths FROM repository_ref_files WHERE repository_id = $1 AND ref = $2",
+    )
+    .bind(repository.id)
+    .bind("feature/tree-nav")
+    .fetch_one(&pool)
+    .await
+    .expect("finder should refresh repository_ref_files");
+    assert!(cached_paths
+        .as_array()
+        .expect("cached paths should be an array")
+        .iter()
+        .any(|path| path == "docs/guide.md"));
+
+    let (find_unauth_status, find_unauth_body) = send_json(
+        app.clone(),
+        &format!("{base}/find?ref={encoded_feature}"),
+        None,
+    )
+    .await;
+    assert_eq!(find_unauth_status, StatusCode::UNAUTHORIZED);
+    assert_eq!(find_unauth_body["error"]["code"], "not_authenticated");
+    assert!(!find_unauth_body.to_string().contains("docs/guide.md"));
+    assert!(!find_unauth_body.to_string().to_lowercase().contains("stack"));
+
     let (bad_path_status, bad_path_body) = send_json(
         app.clone(),
         &format!("{base}/contents/%2E%2E/secrets?ref={encoded_feature}"),
