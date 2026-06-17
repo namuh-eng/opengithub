@@ -3754,9 +3754,50 @@
       "description": "Gists \u2014 single-file or multi-file snippets at /gist/<id> with their own git hist",
       "category": "feature",
       "qa_pass": false,
-      "attempts": 0,
+      "attempts": 1,
       "exhausted": false,
-      "sub_phases": {}
+      "sub_phases": {
+        "functional": {
+          "status": "partial",
+          "notes": "GistEditor multi-file UI unit test passed and API create/edit/revisions flowed in DB-backed contract. Required focused browser E2E for authenticated create/edit/revisions was not added/run before blocker; existing auth setup is anonymous-only."
+        },
+        "api_contract": {
+          "status": "partial",
+          "endpoints_tested": [
+            "POST /api/gists",
+            "GET /api/gists?scope=mine",
+            "GET /api/gists/public",
+            "GET /api/gists/{id}",
+            "PATCH /api/gists/{id}",
+            "GET /api/gists/{id}/revisions",
+            "GET /api/gists/{id}/embed.js"
+          ],
+          "notes": "Focused DB-backed contract passed and verifies standard JSON errors/no stack traces. Blocking gap remains git clone endpoint /gist/{id}.git."
+        },
+        "security": {
+          "status": "partial",
+          "checks": [
+            "secret_unlisted_public_list",
+            "secret_direct_url_access",
+            "cross_user_edit_forbidden",
+            "anonymous_create_401",
+            "embed_html_escape",
+            "no_stack_trace_in_forbidden"
+          ],
+          "notes": "Focused contract covers main secret gist and cross-user edit semantics. Search exclusion and full browser/session probes remain unverified."
+        },
+        "accessibility": {
+          "status": "partial",
+          "violations": [],
+          "notes": "Touched editor uses labels/fieldset/buttons and existing component test covers controls. Axe/browser a11y scan was not run because feature remains blocked on missing clone endpoint and focused E2E gap."
+        }
+      },
+      "overall_status": "blocked",
+      "blockers": [
+        "Missing real git clone endpoint/materialization for git clone https://opengithub.namuh.co/gist/<id>.git",
+        "No focused authenticated Playwright E2E proving create multi-file gist, secret unlisted URL access, edit, revisions, and embed affordances",
+        "Full make test currently red on unrelated projects_list_contract expected URL mismatch after gist tests pass"
+      ]
     },
     {
       "feature_id": "ai-001",

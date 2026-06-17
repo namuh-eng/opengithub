@@ -6898,5 +6898,97 @@
       "ralph/screenshots/build/settings-005-final-secrets-mobile.jpg",
       "ralph/screenshots/build/settings-005-final-secrets-forbidden.jpg"
     ]
+  },
+  {
+    "feature_id": "gist-001",
+    "attempt": 1,
+    "status": "blocked",
+    "description": "Gists \u2014 single-file or multi-file snippets at /gist/<id> with own git history, public/secret visibility, fork/star, embeds, and revisions.",
+    "category": "feature",
+    "qa_pass": false,
+    "attempts": 1,
+    "exhausted": false,
+    "timestamp": "2026-05-24T03:12:00-07:00",
+    "tested_steps": [
+      "make doctor passed after restarting test Postgres to restore host port :55433.",
+      "Inspected gist API/domain/UI/profile widget implementation and existing GistEditor test coverage.",
+      "Added DB-backed Rust API contract for create/list/view/edit/revisions/embed visibility and error shapes; focused run passed 1/1 with TEST_DATABASE_URL loaded.",
+      "Added/fixed implementation defects found by contract: gist update compile break, list pagination parameter replacement, and secret gist direct URL access semantics.",
+      "make check passed (Cargo check, Web typecheck, Clippy, Biome).",
+      "Focused Vitest GistEditor multi-file/secret visibility test passed 1/1.",
+      "Full make test was attempted with .env.test loaded; gist contract passed, but suite stopped on pre-existing unrelated projects_list_contract assertion mismatch."
+    ],
+    "bugs_found": [
+      {
+        "severity": "major",
+        "description": "Secret gists were treated as not found for anonymous/non-owner direct URL reads, contrary to URL-accessible/unlisted spec.",
+        "file": "crates/api/src/domain/gists.rs"
+      },
+      {
+        "severity": "major",
+        "description": "Gist list SQL replaced LIMIT/OFFSET placeholders with literals, causing owner mine lists to report total rows while returning empty pages.",
+        "file": "crates/api/src/domain/gists.rs"
+      },
+      {
+        "severity": "major",
+        "description": "Gist update path had a duplicate fetch_one call that would break cargo check/clippy on the update/revision flow.",
+        "file": "crates/api/src/domain/gists.rs"
+      },
+      {
+        "severity": "critical",
+        "description": "Required gist git clone endpoint /gist/<id>.git is not implemented as a smart-HTTP gist-backed repository; clone URL is displayed but not backed by a route/materialized bare repo.",
+        "file": "crates/api/src/routes/git.rs"
+      }
+    ],
+    "fix_description": "Fixed gist update revision query, preserved visibility on partial updates, made secret gist reads/revisions/embed URL-accessible while keeping edits owner-only, corrected list pagination SQL parameters, and added DB-backed gist API/security contract coverage.",
+    "sub_phases": {
+      "functional": {
+        "status": "partial",
+        "notes": "GistEditor multi-file UI unit test passed and API create/edit/revisions flowed in DB-backed contract. Required focused browser E2E for authenticated create/edit/revisions was not added/run before blocker; existing auth setup is anonymous-only."
+      },
+      "api_contract": {
+        "status": "partial",
+        "endpoints_tested": [
+          "POST /api/gists",
+          "GET /api/gists?scope=mine",
+          "GET /api/gists/public",
+          "GET /api/gists/{id}",
+          "PATCH /api/gists/{id}",
+          "GET /api/gists/{id}/revisions",
+          "GET /api/gists/{id}/embed.js"
+        ],
+        "notes": "Focused DB-backed contract passed and verifies standard JSON errors/no stack traces. Blocking gap remains git clone endpoint /gist/{id}.git."
+      },
+      "security": {
+        "status": "partial",
+        "checks": [
+          "secret_unlisted_public_list",
+          "secret_direct_url_access",
+          "cross_user_edit_forbidden",
+          "anonymous_create_401",
+          "embed_html_escape",
+          "no_stack_trace_in_forbidden"
+        ],
+        "notes": "Focused contract covers main secret gist and cross-user edit semantics. Search exclusion and full browser/session probes remain unverified."
+      },
+      "accessibility": {
+        "status": "partial",
+        "violations": [],
+        "notes": "Touched editor uses labels/fieldset/buttons and existing component test covers controls. Axe/browser a11y scan was not run because feature remains blocked on missing clone endpoint and focused E2E gap."
+      }
+    },
+    "overall_status": "blocked",
+    "blockers": [
+      "Missing real git clone endpoint/materialization for git clone https://opengithub.namuh.co/gist/<id>.git",
+      "No focused authenticated Playwright E2E proving create multi-file gist, secret unlisted URL access, edit, revisions, and embed affordances",
+      "Full make test currently red on unrelated projects_list_contract expected URL mismatch after gist tests pass"
+    ],
+    "gates": [
+      "make doctor: pass after db restart",
+      "make check: pass",
+      "api_gists_contract: pass 1/1 DB-backed",
+      "web GistEditor Vitest: pass 1/1",
+      "make test: blocked/red by unrelated projects_list_contract after gist contract passed"
+    ]
   }
 ]
